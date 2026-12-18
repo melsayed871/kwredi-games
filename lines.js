@@ -78,4 +78,20 @@ window.KW_LINES = {
   d_bonus: { en: 'A bonus drawer! Pick one!', ar: 'درج مفاجآت! اختار واحد!' },
   g_boo:   { en: 'Boo! A spooky ghost!', ar: 'بخ! شبح مخيف!' },
   g_zap:   { en: 'Ghost gone! This home is safe.', ar: 'الشبح مشي! البيت بقى أمان.' },
+
+  // ---- Bosses, Key Maze and KWREDi's funny endings ----
+  b_land:  { en: 'The Ghost Landlord wants his rent! Zap him!', ar: 'الشبح صاحب العمارة عايز الإيجار! اضربه!' },
+  b_storm: { en: 'A storm ghost! Watch out for lightning!', ar: 'شبح العاصفة! خلي بالك من البرق!' },
+  b_wreck: { en: 'The Wrecking Ghost is dropping bricks! Dodge!', ar: 'شبح الهدّ بيرمي طوب! اهرب!' },
+  b_win:   { en: 'Boss down! The neighborhood is safe!', ar: 'الوحش وقع! الحي بقى أمان!' },
+  h_time:  { en: 'Hurry, the family is waiting!', ar: 'بسرعة، العيلة مستنية!' },
+  m_start: { en: "The keys are hidden in this maze. Let's find them all!", ar: 'المفاتيح مستخبية في المتاهة. يلا نلاقيهم كلهم!' },
+  m_boss:  { en: 'All keys found! Now the boss ghost is here!', ar: 'لقينا كل المفاتيح! والشبح الكبير وصل!' },
+  m_exit:  { en: "The door is open! Let's go home!", ar: 'الباب اتفتح! يلا على البيت!' },
+  m_level: { en: 'Next compound, bigger maze!', ar: 'كمبوند جديد ومتاهة أكبر!' },
+  d_ghost: { en: "Oh no, I'm a ghost now! Boo!", ar: 'يا خبر، بقيت شبح! بخ!' },
+  d_splat: { en: "Splat! I'm a pancake!", ar: 'طاخ! بقيت فطيرة!' },
+  d_zap:   { en: 'Zapped! My hair is everywhere!', ar: 'اتكهربت! شعري وقف!' },
+  d_time:  { en: "Time's up! Five more minutes...", ar: 'الوقت خلص! خمس دقايق كمان...' },
+  d_fall:  { en: 'Wheeeee! Catch me!', ar: 'وييييي! حد يمسكني!' },
 };
