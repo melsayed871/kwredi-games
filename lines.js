@@ -67,4 +67,15 @@ window.KW_LINES = {
   x_off:   { en: 'Back to sunny days!', ar: 'رجعنا للشمس!' },
   x_go:    { en: 'Merry building! Let us go!', ar: 'بناء سعيد! يلا بينا!' },
   x_gift:  { en: 'A Christmas gift! Thank you!', ar: 'هدية الكريسماس! شكرًا!' },
+
+  // ---- Home Hunt, drawers and spooky ghosts ----
+  h_start: { en: "Let's find a new home! Catch the house the family wants.", ar: 'يلا نلاقي بيت جديد! امسك البيت اللي العيلة عايزاه.' },
+  h_wish:  { en: 'New family, new dream home. Look up!', ar: 'عيلة جديدة وبيت أحلام جديد. بص فوق!' },
+  h_found: { en: 'Found it! Welcome to your new home!', ar: 'لقيناه! أهلاً بيكم في بيتكم الجديد!' },
+  h_record:{ en: 'Best home hunter ever! New record!', ar: 'أشطر واحد بيلاقي بيوت! رقم قياسي!' },
+  w_pick:  { en: 'Pick a drawer and find your weapon!', ar: 'اختار درج ولاقي سلاحك!' },
+  w_got:   { en: 'Ooh, nice one! Ghosts, watch out!', ar: 'الله! خلّوا بالكم يا أشباح!' },
+  d_bonus: { en: 'A bonus drawer! Pick one!', ar: 'درج مفاجآت! اختار واحد!' },
+  g_boo:   { en: 'Boo! A spooky ghost!', ar: 'بخ! شبح مخيف!' },
+  g_zap:   { en: 'Ghost gone! This home is safe.', ar: 'الشبح مشي! البيت بقى أمان.' },
 };
