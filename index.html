@@ -222,6 +222,8 @@ const MISSIONS = [
   { id: 't_floors', g: 'tower', ev: 't_floors', kind: 'max', n: 20, en: 'Build 20 floors in one tower', ar: 'ابني ٢٠ دور في برج واحد' },
   { id: 't_perf', g: 'tower', ev: 'perfect', kind: 'add', n: 12, en: 'Make 12 perfect drops', ar: 'اعمل ١٢ نزلة مظبوطة' },
   { id: 't_combo', g: 'tower', ev: 'combo', kind: 'max', n: 6, en: 'Reach a 6× combo in Sky Tower', ar: 'وصل لكومبو ×٦ في البرج' },
+  { id: 't_gifts', g: 'tower', ev: 'gift', kind: 'add', n: 3, en: 'Catch 3 sky gifts', ar: 'امسك ٣ هدايا من السما' },
+  { id: 'c_gifts', g: 'compound', ev: 'gift', kind: 'add', n: 3, en: 'Catch 3 gifts while building homes', ar: 'امسك ٣ هدايا وانت بتبني' },
   { id: 'c_sold', g: 'compound', ev: 'c_soldRun', kind: 'max', n: 3, en: 'Sell 3 homes in one game', ar: 'بيع ٣ بيوت في جيم واحد' },
   { id: 'c_twin', g: 'compound', ev: 'c_twin', kind: 'add', n: 1, en: 'Sell a twin house', ar: 'بيع توين هاوس' },
   { id: 'c_perfect', g: 'compound', ev: 'c_allPerfect', kind: 'add', n: 1, en: 'Sell a home with all-perfect floors', ar: 'بيع بيت أدواره كلها مظبوطة' },
@@ -575,6 +577,7 @@ function start() {
   hearts = START_HEARTS; heartFx = 0; combo = 0; maxCombo = 0; perfects = 0; value = 0; keysRun = 0;
   debris = []; parts = []; pops = []; shake = 0; flash = 0; pinLeft = 0; slowLeft = 0;
   nextPowerAt = 5 + Math.floor(Math.random() * 3); lmIdx = 0; recordSaid = false; nearSaid = false; overDelay = 0; newRecord = false; banner = null;
+  gifts = []; lids = []; carrier = null; giftT = 360; slowT = 0; giftChain = 0;
   proj = null; projN = 0; sold = 0; prevBuilding = null; slideT = 0; building = null; nextT = 0; fz = null; cur = null; floors = null;
   best = +(store.get(bestKey()) || 0); paused = false; pauseShot = null; overShot = null; shareFile = null; frames = 0; overTimer = 0; tickleN = 0;
   Object.assign(redi, { mode: 'ride', mood: 'happy', moodT: 50, squash: 0, sqv: 0, tilt: 0, shape: 'core', shapeT: 0, talk: 0, hop: null, wiggle: 0, sleep: false });
@@ -606,8 +609,112 @@ function spawn(first) {
   const w = top.lobby ? maxW() : top.w, c = first ? W / 2 + 150 : W / 2 + side * 165;
   cur = { x: c - w / 2, w, y: -n * FH - HANG - FH, vy: 0, dir: first ? -1 : -side, state: 'swing', wait: first ? 30 : 16, power, pop: 0, n };
 }
+// ---------- Sky gifts: a sleigh (Christmas) or a drone drops a gift on a parachute; KWREDi catches it ----------
+const GIFTS = {
+  slow:  { color: '#3fa9ff', dark: '#1f7fd1', icon: '⏳', w: 55, en: 'SLOW TIME!', ar: 'وقت بطيء!' },
+  keys:  { color: '#ffc83d', dark: '#d99a00', icon: '🔑', w: 25, en: '+5 KEYS', ar: '+٥ مفاتيح' },
+  heart: { color: '#ff5a8a', dark: '#d63768', icon: '❤️', w: 12, en: '+1 HEART', ar: '+١ قلب' },
+  pin:   { color: '#9b6bff', dark: '#7344d9', icon: '📍', w: 8,  en: '2 FREE PERFECTS', ar: '٢ مظبوط ببلاش' },
+};
+const SLOW_TIME = 480;   // 8 seconds
+let gifts = [], lids = [], carrier = null, giftT = 0, slowT = 0, giftChain = 0;
+function pickGift() {
+  const opts = Object.entries(GIFTS).filter(([k]) => k !== 'heart' || hearts < MAX_HEARTS);
+  let r = Math.random() * opts.reduce((a, [, g]) => a + g.w, 0);
+  for (const [k, g] of opts) { r -= g.w; if (r <= 0) return k; }
+  return 'slow';
+}
+function updateGifts() {
+  if (slowT > 0) { slowT--; if (slowT % 60 === 0 && slowT > 0) beep(1500, 1500, 0.03, 'sine', 0.025); if (slowT === 0) { beep(700, 1100, 0.15, 'triangle', 0.04); } }
+  if (!carrier && !gifts.length && cur && !building && --giftT <= 0) {
+    carrier = { x: W + 80, y: safeTop + 122, dropX: 100 + Math.random() * (W - 200), dropped: false, t: 0 };
+    giftT = 600 + Math.random() * 420;
+    [0, 4, 7].forEach((st, i) => beep(mtof(84 + st), mtof(84 + st), 0.08, 'triangle', 0.03, i * 0.08));
+  }
+  if (carrier) {
+    carrier.x -= 2.4; carrier.t++;
+    if (!carrier.dropped && carrier.x <= carrier.dropX) {
+      carrier.dropped = true;
+      gifts.push({ x: carrier.x, x0: carrier.x, y: carrier.y + 34 + camY, vy: 1.2, t: 0, type: pickGift() });
+      beep(900, 500, 0.12, 'sine', 0.04);
+    }
+    if (carrier.x < -120) carrier = null;
+  }
+  for (const g of gifts) {
+    g.t++;
+    const sy = g.y - camY, ry = redi.y - camY, near = sy > ry - 120 && sy < ry + 20;
+    g.vy += ((near ? 0.62 : 1.3) - g.vy) * 0.08;
+    g.y += g.vy; g.x = g.x0 + Math.sin(g.t * 0.03) * 22;
+    if (Math.abs(g.x - redi.x) < 40 && g.y > redi.y - 84 && g.y < redi.y + 8) collectGift(g);
+    if (sy > H + 60) g.gone = true;
+  }
+  gifts = gifts.filter(g => !g.got && !g.gone);
+  for (const l of lids) { l.vy += 0.35; l.x += l.vx; l.y += l.vy; l.rot += l.vr; l.t++; }
+  lids = lids.filter(l => l.t < 70);
+}
+function collectGift(g) {
+  const T = GIFTS[g.type]; g.got = true; giftChain++; mEvent('gift');
+  for (let i = 0; i < 30; i++) spark(g.x, g.y - 6, [T.color, '#fff', '#ffd166', RED_A][i % 4], i % 3 ? 'confetti' : 'star');
+  lids.push({ x: g.x, y: g.y - 16, vx: (Math.random() - 0.5) * 5, vy: -6, rot: 0, vr: (Math.random() - 0.5) * 0.5, c: T.color, d: T.dark, t: 0 });
+  noise(0.08, 0.1, 3000); sfx.key();
+  [0, 4, 7, 12, 16, 19].forEach((st, i) => beep(mtof(79 + st), mtof(79 + st), 0.09, 'triangle', 0.04, 0.05 + i * 0.05));
+  setMood('party', 90); redi.squash = 0.42; redi.wiggle = 30;
+  addPop(g.x, g.y - 46, `${T.icon} ${L(T.en, T.ar)}`, T.color, 22);
+  if (g.type === 'slow') {
+    slowT = SLOW_TIME; sfx.power(); say(xmas ? 'x_gift' : 'slow', true);
+    banner = { text: L('SLOW TIME! 8 seconds', 'وقت بطيء! ٨ ثواني'), icon: '⏳', t: 110 };
+  } else if (g.type === 'keys') { addKeys(5); keysRun += 5; say(xmas ? 'x_gift' : 'cheer'); }
+  else if (g.type === 'heart') { gainHeart(1); say('cheer'); }
+  else { pinLeft += 2; sfx.power(); say('pin'); }
+  if (giftChain % 3 === 0) { addKeys(10); keysRun += 10; toast(L(`Gift hunter ×${giftChain}! +10 🔑`, `صياد الهدايا ×${giftChain}! +١٠ 🔑`), '🎁', L('Catch every gift from the sky', 'امسك كل هدية نازلة من السما')); }
+}
+function drawGift(g, cy) {
+  const T = GIFTS[g.type], x = g.x, y = g.y - cy;
+  if (y < -80 || y > H + 60) return;
+  ctx.save(); ctx.translate(x, y); ctx.rotate(Math.sin(g.t * 0.05) * 0.14); ctx.scale(1.22, 1.22);
+  // parachute
+  ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 1.3;
+  ctx.beginPath(); ctx.moveTo(-28, -46); ctx.lineTo(-12, -18); ctx.moveTo(28, -46); ctx.lineTo(12, -18); ctx.moveTo(0, -46); ctx.lineTo(0, -18); ctx.stroke();
+  for (let i = 0; i < 6; i++) { ctx.fillStyle = i % 2 ? '#fff' : xmas ? '#e11d2e' : T.color; ctx.beginPath(); ctx.moveTo(0, -46); ctx.arc(0, -46, 30, Math.PI + i * Math.PI / 6, Math.PI + (i + 1) * Math.PI / 6 + 0.01); ctx.closePath(); ctx.fill(); }
+  ctx.fillStyle = 'rgba(0,0,0,.08)'; ctx.fillRect(-30, -47, 60, 2);
+  // glow + box
+  const pulse = 1 + Math.sin(g.t * 0.15) * 0.07; ctx.scale(pulse, pulse);
+  ctx.shadowColor = T.color; ctx.shadowBlur = 18;
+  ctx.fillStyle = T.color; roundRect(-15, -15, 30, 28, 5); ctx.fill(); ctx.shadowBlur = 0;
+  ctx.fillStyle = T.dark; roundRect(-17, -20, 34, 9, 3); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.fillRect(-3, -20, 6, 33); ctx.fillRect(-17, -17, 34, 4);
+  ctx.fillStyle = '#fff'; for (const sx of [-1, 1]) { ctx.save(); ctx.translate(sx * 6, -23); ctx.rotate(sx * 0.6); ctx.beginPath(); ctx.ellipse(0, 0, 7, 4, 0, 0, 7); ctx.fill(); ctx.restore(); }
+  txt(T.icon, 0, 3, 13, '#fff');
+  ctx.restore();
+}
+function drawCarrier() {
+  const c = carrier; if (!c) return;
+  const bob = Math.sin(c.t * 0.12) * 4, y = c.y + bob;
+  if (xmas) {
+    for (let i = 0; i < 4; i++) { ctx.globalAlpha = 0.5 - i * 0.1; txt('✨', c.x + 70 + i * 18, y + Math.sin(c.t * 0.2 + i) * 4, 12, '#fff'); } ctx.globalAlpha = 1;
+    txt('🦌🦌🛷', c.x, y, 36, '#fff');
+    if (!c.dropped) txt('🎁', c.x + 30, y - 16, 18, '#fff');
+  } else {   // a little KW RED delivery drone
+    ctx.save(); ctx.translate(c.x, y);
+    ctx.strokeStyle = CHAR; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-26, -6); ctx.lineTo(26, -6); ctx.stroke();
+    const spin = Math.abs(Math.sin(c.t * 0.9)) * 14 + 4;
+    ctx.fillStyle = 'rgba(40,40,46,.55)'; for (const sx of [-26, 26]) { ctx.beginPath(); ctx.ellipse(sx, -10, spin, 2.5, 0, 0, 7); ctx.fill(); }
+    ctx.fillStyle = CHAR; roundRect(-14, -10, 28, 12, 6); ctx.fill();
+    ctx.fillStyle = RED; roundRect(-10, -8, 20, 5, 2.5); ctx.fill();
+    ctx.fillStyle = c.t % 30 < 15 ? '#6cf08a' : '#2a6a3a'; ctx.beginPath(); ctx.arc(11, -4, 2, 0, 7); ctx.fill();
+    if (!c.dropped) { ctx.strokeStyle = '#555'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(0, 2); ctx.lineTo(0, 14); ctx.stroke(); ctx.fillStyle = RED_A; roundRect(-8, 14, 16, 14, 3); ctx.fill(); ctx.fillStyle = '#fff'; ctx.fillRect(-1.5, 14, 3, 14); }
+    ctx.restore();
+  }
+}
+function drawSlowTime() {
+  if (slowT <= 0) return;
+  const k = Math.min(1, slowT / 40, (SLOW_TIME - slowT) / 20);
+  const g = ctx.createRadialGradient(W / 2, H / 2, H * 0.18, W / 2, H / 2, H * 0.62);
+  g.addColorStop(0, 'rgba(63,169,255,0)'); g.addColorStop(1, `rgba(40,140,255,${0.5 * k})`);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+}
 function speed() {
-  const n = floors.length, slow = slowLeft > 0 ? 0.5 : 1;
+  const n = floors.length, slow = Math.min(slowLeft > 0 ? 0.5 : 1, slowT > 0 ? 0.45 : 1);
   if (mode === 'compound') return Math.min(5.2, 2.5 + Math.min(projN, 12) * 0.22) * (1 + n * 0.03) * slow;
   return D.speed * (1 + Math.min(n, 90) * 0.011) * slow;
 }
@@ -621,6 +728,7 @@ function gameInput(dir, pt) {
   if (state !== 'play' || paused) return;
   idleT = 0;
   if (mode === 'furnish') { furnishInput(dir, pt); return; }
+  if (dir === 'tap' && pt) { const g = gifts.find(g => Math.hypot(g.x - pt.x, g.y - camY - pt.y + 14) < 44); if (g) { collectGift(g); return; } }
   if (dir === 'left' || dir === 'right') {
     if (cur && cur.state === 'swing') { cur.dir = dir === 'left' ? -1 : 1; beep(dir === 'left' ? 520 : 620, 700, 0.04, 'triangle', 0.03); redi.lookX = cur.dir; }
   } else drop();
@@ -964,6 +1072,7 @@ function update() {
   for (const p of pops) { p.y -= 0.8; p.life++; } pops = pops.filter(p => p.life < 60);
   if (overDelay > 0 && --overDelay === 0) { gameOver(); return; }
   if (mode === 'furnish') { updateFurnish(); return; }
+  updateGifts();
   for (const d of debris) { d.vy += 0.45; d.y += d.vy; d.x += d.vx; d.rot += d.vr; }
   debris = debris.filter(d => d.y - camY < H + 300);
   for (const f of floors) { if (f.bounce > 0) f.bounce = Math.max(0, f.bounce - 0.08); if (f.grow > 0) f.grow = Math.max(0, f.grow - 0.05); if (f.pop !== undefined && f.pop < 1) f.pop = Math.min(1, f.pop + 0.06); }
@@ -1392,6 +1501,11 @@ function drawWorld() {
   for (const p of pops) { ctx.globalAlpha = 1 - p.life / 60; txt(p.text, p.x, p.y - cy, p.size, p.color, 'center', true); } ctx.globalAlpha = 1;
   if (building) soldStamp(W / 2, -building.floors.length * FH / 2 - cy, building.stamp, building.price);
   ctx.restore();
+  ctx.save(); if (shake) ctx.translate((Math.random() - .5) * shake, 0);
+  for (const g of gifts) drawGift(g, cy);
+  for (const l of lids) { ctx.save(); ctx.translate(l.x, l.y - cy); ctx.rotate(l.rot); ctx.globalAlpha = 1 - l.t / 70; ctx.fillStyle = l.d; roundRect(-17, -5, 34, 9, 3); ctx.fill(); ctx.fillStyle = '#fff'; ctx.fillRect(-3, -5, 6, 9); ctx.restore(); }
+  ctx.restore();
+  drawCarrier(); drawSlowTime();
   if (bubble) drawBubble(r.x, r.y - cy - 34, true);
 }
 function drawHome(b, cy, alt, roofT) {
@@ -1557,7 +1671,7 @@ function drawHUD() {
   if (mode === 'furnish' && combo >= 8) txt(L('🔥 FEVER ×2', '🔥 حماس ×٢'), W / 2, py + 10, 17, '#ff8a3d', 'center', true, 700);
   if (mode !== 'furnish') {
     const chips = [];
-    if (pinLeft > 0) chips.push(`📍 ×${pinLeft}`); if (slowLeft > 0) chips.push(`🔍 ×${slowLeft}`);
+    if (slowT > 0) chips.push(`⏳ ${Math.ceil(slowT / 60)}s`); if (pinLeft > 0) chips.push(`📍 ×${pinLeft}`); if (slowLeft > 0) chips.push(`🔍 ×${slowLeft}`);
     if (chips.length) txt(chips.join('   '), W / 2, py + 10, 16, '#fff', 'center', true);
   }
   if (mode === 'tower') {
