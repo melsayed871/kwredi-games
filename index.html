@@ -9,16 +9,18 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Sky Tower">
 <meta name="theme-color" content="#171719">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Baloo+Bhaijaan+2:wght@500;600;700;800&display=swap">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
-<title>KWREDi Sky Tower</title>
-<meta name="claude:search" content="A one-tap tower stacking arcade game starring KWREDi, a red house-shaped mascot. Tap to drop each apartment floor from the crane, chain perfect drops for combos, collect power-ups and climb past landmarks. Bright city skyline art with English and Arabic voice lines, districts to unlock and skins to buy with keys.">
+<title>KWREDi Games</title>
+<meta name="claude:search" content="Three real-estate arcade games starring KWREDi, a red house-shaped mascot: stack a sky tower, build and sell compound homes, and swipe furniture into the right rooms. Christmas mode, power-ups, combos and landmarks. Bright city skyline art with English and Arabic voice lines, districts to unlock and skins to buy with keys.">
 <style>
   html, body { margin: 0; height: 100%; background: #171719; overflow: hidden; }
   body { display: flex; align-items: center; justify-content: center; font-family: -apple-system, system-ui, sans-serif;
          touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
          background: radial-gradient(circle at 50% 30%, #3a0a10, #171719 70%); }
-  canvas { display: block; max-width: 100vw; max-height: 100vh; aspect-ratio: 480 / 640; border-radius: 18px;
+  canvas { display: block; max-width: 100vw; max-height: 100vh; aspect-ratio: 480 / 760; border-radius: 18px;
            box-shadow: 0 20px 60px rgba(0,0,0,.6), 0 0 0 1px rgba(255,255,255,.06); cursor: pointer; }
   body.touch canvas { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; height: 100dvh; max-height: none; aspect-ratio: auto; border-radius: 0; box-shadow: none; }
   #safeProbe { position: fixed; left: 0; top: 0; width: 0; visibility: hidden; pointer-events: none;
@@ -53,7 +55,7 @@ function fitScreen() {
     const k = W / r.width;
     safeTop = Math.round(parseFloat(probe.paddingTop) * k);
     safeBottom = Math.round(parseFloat(probe.paddingBottom) * k);
-  } else H = 640;
+  } else H = 760;
   cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
   if (!TOUCH) cv.style.aspectRatio = `${W} / ${H}`;
 }
@@ -108,12 +110,13 @@ addEventListener('keydown', e => {
   ensureAudio(); press(e.key.toLowerCase(), e.repeat);
 });
 function toGame(e) { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) * W / r.width, y: (e.clientY - r.top) * H / r.height }; }
-let pointer = { x: W / 2, y: H / 2 }, swipe0 = null;
+let pointer = { x: W / 2, y: H / 2 }, swipe0 = null, pressAt = null;
 // Phones: swipe left/right/up/down, or tap. Computers: arrow keys and Space (mouse clicks and drags work too).
 const SWIPE_MIN = 26;
 document.addEventListener('pointerdown', e => {
   e.preventDefault(); ensureAudio();
   const pt = toGame(e); pointer = pt; idleT = 0;
+  pressAt = { pt, t: 12 };
   if (state !== 'play') { tapMenu(pt); return; }
   if (paused || hitPause(pt)) { tapPlay(pt); return; }
   swipe0 = { id: e.pointerId, x: e.clientX, y: e.clientY, pt, fired: false };
@@ -143,7 +146,10 @@ function roundRect(x, y, w, h, r) { ctx.beginPath(); if (ctx.roundRect) ctx.roun
 function inRect(p, b) { return p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h; }
 
 // ===================== GAME =====================
-const FONT = '"SF Pro Rounded", ui-rounded, -apple-system, system-ui, "Segoe UI", "Geeza Pro", sans-serif';
+const FONT = '"Fredoka", "Baloo Bhaijaan 2", ui-rounded, "SF Pro Rounded", -apple-system, system-ui, "Segoe UI", "Geeza Pro", sans-serif';
+try { document.fonts && ['500', '600', '700'].forEach(w => { document.fonts.load(`${w} 20px Fredoka`); document.fonts.load(`${w} 20px "Baloo Bhaijaan 2"`, 'ب'); }); } catch (e) {}
+// Fredoka tops out at 700: map the heavy weights used across the game.
+const fw = w => w >= 800 ? 700 : w >= 700 ? 600 : 500;
 const RED = '#B40101', RED_A = '#FF3045', RED_D = '#780010', CHAR = '#171719';
 const FH = 46, M_PER_FLOOR = 3.5, TOL = 6, HANG = 118;
 
@@ -361,22 +367,22 @@ const DIRS = ['up', 'left', 'right', 'down'];
 const B = {};
 function layoutButtons() {
   const bot = H - safeBottom;
-  B.lang = { x: W - 62, y: safeTop + 14, w: 48, h: 40 };
-  B.snd = { x: W - 118, y: safeTop + 14, w: 48, h: 40 };
-  B.mus = { x: W - 174, y: safeTop + 14, w: 48, h: 40 };
-  B.xmas = { x: W - 230, y: safeTop + 14, w: 48, h: 40 };
-  B.play = { x: W / 2 - 120, y: bot - 184, w: 240, h: 64 };
-  B.sub = { x: W / 2 - 130, y: B.play.y - 50, w: 260, h: 38 };
-  B.card = { x: W / 2 - 150, y: B.sub.y - 86, w: 300, h: 74 };
-  B.gprev = { x: B.card.x - 46, y: B.card.y + 11, w: 44, h: 52 };
-  B.gnext = { x: B.card.x + B.card.w + 2, y: B.card.y + 11, w: 44, h: 52 };
-  B.dprev = { x: B.sub.x - 40, y: B.sub.y, w: 38, h: 38 };
-  B.dnext = { x: B.sub.x + B.sub.w + 2, y: B.sub.y, w: 38, h: 38 };
-  B.skin = { x: W / 2 - 110, y: bot - 100, w: 220, h: 46 };
-  B.sprev = { x: B.skin.x - 50, y: B.skin.y, w: 44, h: 46 };
-  B.snext = { x: B.skin.x + B.skin.w + 6, y: B.skin.y, w: 44, h: 46 };
-  const rTop = safeTop + 168, rAvail = B.card.y - 14 - rTop;
-  B.rs = Math.max(0.5, Math.min(1.15, rAvail / 195));
+  B.lang = { x: W - 58, y: safeTop + 14, w: 44, h: 44 };
+  B.snd = { x: W - 110, y: safeTop + 14, w: 44, h: 44 };
+  B.mus = { x: W - 162, y: safeTop + 14, w: 44, h: 44 };
+  B.xmas = { x: W - 214, y: safeTop + 14, w: 44, h: 44 };
+  B.skin = { x: W / 2 - 115, y: bot - 92, w: 230, h: 48 };
+  B.sprev = { x: B.skin.x - 56, y: B.skin.y, w: 48, h: 48 };
+  B.snext = { x: B.skin.x + B.skin.w + 8, y: B.skin.y, w: 48, h: 48 };
+  B.play = { x: W / 2 - 130, y: B.skin.y - 92, w: 260, h: 70 };
+  B.sub = { x: W / 2 - 130, y: B.play.y - 56, w: 260, h: 42 };
+  B.card = { x: W / 2 - 165, y: B.sub.y - 120, w: 330, h: 100 };
+  B.gprev = { x: B.card.x - 50, y: B.card.y + 28, w: 44, h: 44 };
+  B.gnext = { x: B.card.x + B.card.w + 6, y: B.card.y + 28, w: 44, h: 44 };
+  B.dprev = { x: B.sub.x - 50, y: B.sub.y, w: 42, h: 42 };
+  B.dnext = { x: B.sub.x + B.sub.w + 8, y: B.sub.y, w: 42, h: 42 };
+  const rTop = safeTop + 176, rAvail = B.card.y - 26 - rTop;
+  B.rs = Math.max(0.5, Math.min(1.35, rAvail / 230));
   B.rb = rTop + rAvail / 2 + 80 * B.rs;
   B.redi = { x: W / 2 - 100 * B.rs, y: B.rb - 175 * B.rs, w: 200 * B.rs, h: 185 * B.rs };
   B.pause = { x: W / 2 - 24, y: safeTop + 10, w: 48, h: 40 };
@@ -613,7 +619,7 @@ function shuffleRooms() {
   return map;
 }
 function furnishStart() {
-  fz = { map: null, item: null, placed: { bed: [], kitchen: [], living: [], bath: [] }, done: 0, apt: 1, need: 8, fly: null, score: 0, wait: 40, lastE: '', newApt: 0 };
+  fz = { map: null, item: null, placed: { bed: [], kitchen: [], living: [], bath: [] }, done: 0, apt: 1, need: 6, fly: null, score: 0, wait: 40, lastE: '', newApt: 0, glow: null, total: 0, golds: 0 };
   fz.map = shuffleRooms();
   Object.assign(redi, { mode: 'hub', x: W / 2, y: 0 });
   say('f_start', true);
@@ -623,8 +629,10 @@ function furnishItem() {
   const pool = xmas ? R.items.concat(R.xitems, R.xitems) : R.items;
   let e; do { e = pool[Math.floor(Math.random() * pool.length)]; } while (e === fz.lastE && pool.length > 1);
   fz.lastE = e;
-  const max = Math.max(95, 260 - fz.apt * 22 - fz.done * 5);
-  fz.item = { room, e, t: max, max, pop: 0 };
+  // Lots of time at first (8 s), slowly less, never under 3.5 s.
+  const max = Math.max(fz.apt > 6 ? 160 : 210, 480 - (fz.apt - 1) * 35 - fz.done * 8);
+  fz.item = { room, e, t: max, max, pop: 0, gold: fz.total > 2 && Math.random() < 0.13 };
+  if (fz.item.gold) beep(1320, 1760, 0.12, 'triangle', 0.05);
 }
 function furnishInput(dir, pt) {
   if (!fz.item || fz.fly || fz.newApt) return;
@@ -632,9 +640,16 @@ function furnishInput(dir, pt) {
   const room = fz.map[dir], it = fz.item;
   if (room === it.room) {
     combo++; maxCombo = Math.max(maxCombo, combo); perfects++;
-    const pts = 10 + Math.round(10 * it.t / it.max) + Math.min(combo, 10) * 2;
-    fz.score += pts; addKeys(1); keysRun++;
-    fz.fly = { e: it.e, room, dir, t: 0, ok: true };
+    const fast = it.max - it.t < 75, fever = combo >= 8;
+    let pts = 10 + Math.round(10 * it.t / it.max) + Math.min(combo, 10) * 2 + (fast ? 10 : 0);
+    if (it.gold) pts *= 2; if (fever) pts *= 2;
+    const k = it.gold ? 3 : 1;
+    fz.score += pts; addKeys(k); keysRun += k; fz.total++;
+    fz.fly = { e: it.e, room, dir, t: 0, ok: true, gold: it.gold };
+    fz.glow = { dir, ok: true, t: 24 };
+    if (fast) addPop(W / 2, B.hub.y - 6, L('⚡ FAST! +10', '⚡ سريع! +١٠'), '#7fd3ff', 18, true);
+    if (it.gold) { fz.golds++; addPop(W / 2, B.hub.y + 30, L('⭐ GOLDEN ×2', '⭐ ذهبي ×٢'), '#ffd166', 22, true); sfx.power(); }
+    if (combo === 8) { banner = { text: L('FEVER! Points ×2', 'حماس! النقط ×٢'), icon: '🔥', t: 100 }; sfx.record(); }
     sfx.perfect(Math.min(combo, 10)); setMood(combo >= 4 ? 'party' : 'happy', 40); redi.squash = 0.25; redi.lookX = dir === 'left' ? -1 : dir === 'right' ? 1 : 0; redi.lookY = dir === 'up' ? -1 : dir === 'down' ? 1 : 0;
     const r = B.room[dir]; addPop(r.x + r.w / 2, r.y + 18, `+${pts}`, '#ffd166', 22, true);
     if (combo % 10 === 0) gainHeart(1);
@@ -642,23 +657,26 @@ function furnishInput(dir, pt) {
   } else {
     combo = 0; hearts--; shake = 10; sfx.miss(); setMood('scared', 60);
     fz.fly = { e: it.e, room, dir, t: 0, ok: false };
+    fz.glow = { dir, ok: false, t: 24 };
     say('f_wrong' + (hearts % 2 + 2) % 2, true);
   }
   fz.item = null;
 }
 function updateFurnish() {
-  if (fz.newApt > 0) { if (--fz.newApt === 0) { fz.map = shuffleRooms(); fz.placed = { bed: [], kitchen: [], living: [], bath: [] }; fz.done = 0; fz.apt++; fz.need = Math.min(14, 7 + fz.apt); fz.wait = 50; say('f_new', true); banner = { text: L(`Apartment ${fz.apt}`, `شقة ${fz.apt}`), icon: '🏢', t: 100 }; } return; }
+  if (fz.glow && --fz.glow.t <= 0) fz.glow = null;
+  for (const k in fz.placed) for (const it of fz.placed[k]) if (it.t < 1) it.t = Math.min(1, it.t + 0.07);
+  if (fz.family) fz.family.t++;
+  if (fz.newApt > 0) { if (--fz.newApt === 0) { fz.family = null; fz.map = shuffleRooms(); fz.placed = { bed: [], kitchen: [], living: [], bath: [] }; fz.done = 0; fz.apt++; fz.need = Math.min(12, 5 + fz.apt); fz.wait = 50; say('f_new', true); banner = { text: L(`Apartment ${fz.apt}`, `شقة ${fz.apt}`), icon: '🏢', t: 100 }; } return; }
   if (fz.fly) {
     const f = fz.fly; f.t += 1 / 14;
     if (f.t >= 1) {
       fz.fly = null;
       if (f.ok) {
-        fz.placed[f.room].push(f.e); fz.done++;
+        fz.placed[f.room].push({ e: f.e, t: 0, gold: f.gold }); fz.done++;
         const r = B.room[f.dir]; for (let i = 0; i < 12; i++) parts.push({ x: r.x + r.w / 2, y: r.y + r.h / 2, vx: (Math.random() - .5) * 6, vy: (Math.random() - .5) * 6, life: 0, max: 30, color: ['#ffd166', '#fff', RED_A][i % 3], type: 'star', size: 3, rot: 0, scr: true });
         if (fz.done >= fz.need) {
           const bonus = 5 + fz.apt; addKeys(bonus); keysRun += bonus; fz.score += 50 * fz.apt; gainHeart(1);
-          banner = { text: L('Apartment ready! +' + bonus + ' 🔑', 'الشقة جاهزة! +' + bonus + ' 🔑'), icon: '🏡', t: 120 };
-          sfx.record(); setMood('party', 120); say('f_done', true); fz.newApt = 110;
+          sfx.record(); setMood('party', 120); say('f_done', true); fz.newApt = 150; fz.family = { t: 0, who: ['👨👩👧', '👫', '👩👦', '👴👵', '👨👩👦👦'][fz.apt % 5], bonus };
           for (let i = 0; i < 60; i++) parts.push({ x: W / 2 + (Math.random() - .5) * 300, y: H / 2, vx: (Math.random() - .5) * 9, vy: -Math.random() * 8, life: 0, max: 70, color: ['#ffd166', RED_A, '#fff', '#6cf08a'][i % 4], type: 'confetti', size: 6, rot: 0, scr: true });
           return;
         }
@@ -671,6 +689,7 @@ function updateFurnish() {
   if (overDelay > 0) return;
   if (!fz.item) { if (--fz.wait <= 0) furnishItem(); return; }
   const it = fz.item; if (it.pop < 1) it.pop = Math.min(1, it.pop + 0.12);
+  if (it.t < it.max * 0.3 && it.t % 20 === 0) beep(900, 900, 0.03, 'square', 0.02);
   if (--it.t <= 0) {
     combo = 0; hearts--; shake = 8; sfx.miss(); setMood('sad', 60); say('f_slow', true);
     fz.item = null; fz.wait = 30;
@@ -760,6 +779,7 @@ function update() {
   if (redi.talk > 0) redi.talk--;
   if (pendingSay) { const clip = clipPath(pendingSay.key, lang); if ((clip && voiceBuf[lang][clip]) || frames > pendingSay.until || !location.protocol.startsWith('http')) { say(pendingSay.key, true); pendingSay = null; } }
   if (frames % 15 === 0) applyMusic();
+  if (pressAt && pressAt.t > 0) pressAt.t--;
   if (xmas) for (const f of snow) { f.y += f.v; f.x += Math.sin(frames * 0.02 + f.s) * 0.4; if (f.y > H + 5) { f.y = -5; f.x = Math.random() * W; } }
   updateRedi();
   for (const p of parts) { p.x += p.vx; p.y += p.vy; p.vy += p.type === 'dust' ? -0.02 : p.type === 'heart' ? 0.02 : 0.18; p.vx *= 0.98; p.rot += 0.2; p.life++; }
@@ -1067,7 +1087,7 @@ function drawFloor(x, sy, w, f, alt, pj) {
     ctx.fillStyle = CHAR; ctx.fillRect(x, sy, w, h);
     ctx.fillStyle = '#7fb3d8'; for (let gx = x + 10; gx < x + w - 20; gx += 26) ctx.fillRect(gx, sy + 14, 20, h - 14);
     ctx.fillStyle = RED; roundRect(x + w / 2 - 44, sy + 3, 88, 18, 4); ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.font = `900 12px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('KW RED', x + w / 2, sy + 12.5); ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = '#fff'; ctx.font = `700 12px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('KW RED', x + w / 2, sy + 12.5); ctx.textBaseline = 'alphabetic';
     if (xmas) wreath(x + 22, sy + 14);
     return;
   }
@@ -1147,7 +1167,7 @@ function drawWorld() {
     if (y < -20 || y > H + 20) continue;
     ctx.strokeStyle = ln.color; ctx.setLineDash([8, 8]); ctx.lineWidth = 2; ctx.globalAlpha = 0.7;
     ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
-    ctx.font = `800 13px ${FONT}`; const tw = ctx.measureText(ln.text).width;
+    ctx.font = `600 13px ${FONT}`; const tw = ctx.measureText(ln.text).width;
     const lx = ln.record ? W - tw - 22 : 8;
     ctx.fillStyle = 'rgba(0,0,0,.45)'; roundRect(lx, y - 24, tw + 14, 20, 10); ctx.fill();
     ctx.fillStyle = ln.color; ctx.textAlign = 'left'; ctx.fillText(ln.text, lx + 7, y - 9);
@@ -1216,12 +1236,12 @@ function drawParticles(cy) {
   ctx.globalAlpha = 1;
 }
 function txt(s, x, y, size, color, align = 'center', outline = false, weight = 900) {
-  ctx.font = `${weight} ${size}px ${FONT}`; ctx.textAlign = align; ctx.textBaseline = 'middle';
+  ctx.font = `${fw(weight)} ${size}px ${FONT}`; ctx.textAlign = align; ctx.textBaseline = 'middle';
   if (outline) { ctx.lineWidth = Math.max(3, size / 6); ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.lineJoin = 'round'; ctx.strokeText(s, x, y); }
   ctx.fillStyle = color; ctx.fillText(s, x, y); ctx.textBaseline = 'alphabetic';
 }
 function wrap(s, maxW, size) {
-  ctx.font = `800 ${size}px ${FONT}`;
+  ctx.font = `600 ${size}px ${FONT}`;
   const words = s.split(' '), out = []; let line = '';
   for (const w of words) { const t = line ? line + ' ' + w : w; if (ctx.measureText(t).width > maxW && line) { out.push(line); line = w; } else line = t; }
   if (line) out.push(line); return out;
@@ -1231,7 +1251,7 @@ function drawBubble(x, y, side) {
   const maxW = side ? 165 : 230;
   const lines = wrap(b.text, maxW, 16), w = Math.min(maxW + 30, Math.max(...lines.map(l => ctx.measureText(l).width)) + 28), h = lines.length * 21 + 18;
   if (side) {   // beside KWREDi, on whichever side has more room
-    const right = x < W / 2, bx = Math.max(6, Math.min(W - 6 - w, right ? x + 36 : x - 36 - w)), by = Math.max(safeTop + 120, y - h / 2);
+    const right = side === 'left' ? false : x < W / 2, bx = Math.max(6, Math.min(W - 6 - w, right ? x + 36 : x - 36 - w)), by = Math.max(safeTop + 120, y - h / 2);
     ctx.save(); ctx.globalAlpha = k;
     ctx.fillStyle = 'rgba(0,0,0,.25)'; roundRect(bx + 3, by + 4, w, h, 16); ctx.fill();
     ctx.fillStyle = '#fff'; roundRect(bx, by, w, h, 16); ctx.fill();
@@ -1251,23 +1271,59 @@ function drawBubble(x, y, side) {
   lines.forEach((l, i) => txt(l, bx + w / 2, by + 22 + i * 21, 16, CHAR, 'center', false, 800));
   ctx.restore();
 }
+// How far a button is pushed in (0..1) right after it was tapped.
+function pressK(b) { return pressAt && pressAt.t > 0 && inRect(pressAt.pt, b) ? Math.sin(pressAt.t / 12 * Math.PI) : 0; }
+function softShadow(blur = 14, y = 5, a = 0.28) { ctx.shadowColor = `rgba(0,0,0,${a})`; ctx.shadowBlur = blur; ctx.shadowOffsetY = y; }
+function noShadow() { ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0; }
+// Frosted glass pill: menus, toggles, skin picker.
 function glassBtn(b, label, opts = {}) {
-  const r = opts.r ?? 16;
-  ctx.globalAlpha = opts.alpha ?? 1;
-  ctx.fillStyle = opts.active ? 'rgba(255,255,255,.28)' : 'rgba(23,23,25,.45)'; roundRect(b.x, b.y, b.w, b.h, r); ctx.fill();
-  ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1.5; ctx.stroke();
-  txt(label, b.x + b.w / 2, b.y + b.h / 2 + 1, opts.size || 18, opts.color || '#fff', 'center', false, 800);
-  ctx.globalAlpha = 1;
-}
-function bigBtn(b, label, c1, c2, opts = {}) {
-  const pulse = opts.pulse ? 1 + Math.sin(frames * 0.1) * 0.03 : 1;
+  const r = opts.r ?? Math.min(b.h / 2, 22), p = pressK(b);
   ctx.save(); ctx.globalAlpha = opts.alpha ?? 1;
-  ctx.translate(b.x + b.w / 2, b.y + b.h / 2); ctx.scale(pulse, pulse); ctx.translate(-(b.x + b.w / 2), -(b.y + b.h / 2));
-  ctx.fillStyle = opts.edge || RED_D; roundRect(b.x, b.y + 6, b.w, b.h, 22); ctx.fill();
+  const cx = b.x + b.w / 2, cy = b.y + b.h / 2; ctx.translate(cx, cy + p * 2); ctx.scale(1 - p * 0.06, 1 - p * 0.06); ctx.translate(-cx, -cy);
+  softShadow(12, 4, 0.22);
+  ctx.fillStyle = opts.active ? 'rgba(255,255,255,.92)' : 'rgba(30,30,36,.42)'; roundRect(b.x, b.y, b.w, b.h, r); ctx.fill(); noShadow();
+  const g = ctx.createLinearGradient(0, b.y, 0, b.y + b.h); g.addColorStop(0, 'rgba(255,255,255,.55)'); g.addColorStop(1, 'rgba(255,255,255,.08)');
+  ctx.strokeStyle = g; ctx.lineWidth = 1.5; roundRect(b.x + 0.75, b.y + 0.75, b.w - 1.5, b.h - 1.5, r); ctx.stroke();
+  txt(label, cx, cy + 1, opts.size || 17, opts.color || (opts.active ? CHAR : '#fff'), 'center', false, 600);
+  ctx.restore();
+}
+// Round icon button for the top bar.
+function iconBtn(b, icon, on = true) {
+  const p = pressK(b), cx = b.x + b.w / 2, cy = b.y + b.h / 2, rr = b.h / 2;
+  ctx.save(); ctx.translate(cx, cy + p * 2); ctx.scale(1 - p * 0.1, 1 - p * 0.1);
+  softShadow(10, 3, 0.25);
+  ctx.fillStyle = on ? 'rgba(255,255,255,.95)' : 'rgba(30,30,36,.45)'; ctx.beginPath(); ctx.arc(0, 0, rr, 0, 7); ctx.fill(); noShadow();
+  ctx.strokeStyle = on ? 'rgba(255,255,255,1)' : 'rgba(255,255,255,.35)'; ctx.lineWidth = 1.5; ctx.stroke();
+  ctx.globalAlpha = on ? 1 : 0.7;
+  const ink = on ? CHAR : '#fff';
+  if (icon === 'snd') {   // speaker
+    ctx.fillStyle = ink; ctx.beginPath(); ctx.moveTo(-9, -4); ctx.lineTo(-4, -4); ctx.lineTo(2, -9); ctx.lineTo(2, 9); ctx.lineTo(-4, 4); ctx.lineTo(-9, 4); ctx.closePath(); ctx.fill();
+    if (on) { ctx.strokeStyle = ink; ctx.lineWidth = 2.2; ctx.lineCap = 'round'; ctx.beginPath(); ctx.arc(3, 0, 6, -0.9, 0.9); ctx.stroke(); ctx.beginPath(); ctx.arc(3, 0, 10.5, -0.9, 0.9); ctx.stroke(); }
+  } else if (icon === 'mus') {   // two beamed notes
+    ctx.fillStyle = ink; ctx.strokeStyle = ink; ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.ellipse(-5, 6, 4, 3.2, -0.4, 0, 7); ctx.fill(); ctx.beginPath(); ctx.ellipse(6, 3, 4, 3.2, -0.4, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-1.6, 5); ctx.lineTo(-1.6, -9); ctx.lineTo(9.4, -12); ctx.lineTo(9.4, 2); ctx.stroke();
+    ctx.lineWidth = 3.5; ctx.beginPath(); ctx.moveTo(-1.6, -8); ctx.lineTo(9.4, -11); ctx.stroke();
+  } else txt(icon, 0, 1, 19, ink, 'center', false, 700);
+  if (!on) { ctx.globalAlpha = 1; ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 2.5; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(-rr * 0.5, rr * 0.5); ctx.lineTo(rr * 0.5, -rr * 0.5); ctx.stroke(); }
+  ctx.restore();
+}
+// Chunky candy pill: the main call to action, with a shine that sweeps across.
+function bigBtn(b, label, c1, c2, opts = {}) {
+  const pulse = opts.pulse ? 1 + Math.sin(frames * 0.1) * 0.025 : 1, p = pressK(b), depth = 6 * (1 - p);
+  ctx.save(); ctx.globalAlpha = opts.alpha ?? 1;
+  const cx = b.x + b.w / 2, cy = b.y + b.h / 2, r = b.h / 2;
+  ctx.translate(cx, cy); ctx.scale(pulse, pulse); ctx.translate(-cx, -cy + (6 - depth));
+  softShadow(18, 8, 0.3);
+  ctx.fillStyle = opts.edge || RED_D; roundRect(b.x, b.y + depth, b.w, b.h, r); ctx.fill(); noShadow();
   const g = ctx.createLinearGradient(0, b.y, 0, b.y + b.h); g.addColorStop(0, c1); g.addColorStop(1, c2);
-  ctx.fillStyle = g; roundRect(b.x, b.y, b.w, b.h, 22); ctx.fill();
-  ctx.fillStyle = 'rgba(255,255,255,.22)'; roundRect(b.x + 8, b.y + 5, b.w - 16, b.h * 0.4, 16); ctx.fill();
-  txt(label, b.x + b.w / 2, b.y + b.h / 2 + 2, opts.size || 26, '#fff', 'center', true);
+  ctx.fillStyle = g; roundRect(b.x, b.y, b.w, b.h, r); ctx.fill();
+  ctx.save(); roundRect(b.x, b.y, b.w, b.h, r); ctx.clip();
+  ctx.fillStyle = 'rgba(255,255,255,.2)'; roundRect(b.x + 10, b.y + 4, b.w - 20, b.h * 0.42, r); ctx.fill();
+  if (opts.pulse) { const sx = b.x - 80 + ((frames * 4) % (b.w + 400)); ctx.fillStyle = 'rgba(255,255,255,.28)'; ctx.beginPath(); ctx.moveTo(sx, b.y); ctx.lineTo(sx + 34, b.y); ctx.lineTo(sx + 4, b.y + b.h); ctx.lineTo(sx - 30, b.y + b.h); ctx.fill(); }
+  ctx.restore();
+  ctx.shadowColor = 'rgba(80,0,0,.45)'; ctx.shadowOffsetY = 2; ctx.shadowBlur = 0;
+  txt(label, cx, cy + 1, opts.size || 26, '#fff', 'center', false, 700); noShadow();
   ctx.restore();
 }
 function heart(x, y, s, full) {
@@ -1281,17 +1337,17 @@ function drawBanner() {
   if (!banner) return;
   const k = Math.min(1, (150 - banner.t) / 10, banner.t / 15), y = H * 0.34;
   ctx.save(); ctx.globalAlpha = Math.max(0, k); ctx.translate(W / 2, y); ctx.scale(0.6 + 0.4 * k, 0.6 + 0.4 * k);
-  ctx.font = `900 24px ${FONT}`; const tw = ctx.measureText(banner.text).width + 70;
+  ctx.font = `700 24px ${FONT}`; const tw = ctx.measureText(banner.text).width + 70;
   ctx.fillStyle = RED; roundRect(-tw / 2, -28, tw, 56, 28); ctx.fill(); ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 3; ctx.stroke();
   txt(`${banner.icon} ${banner.text}`, 0, 1, 24, '#fff', 'center', true);
   ctx.restore();
 }
 function progressBar(k, label) {
-  const by = H - safeBottom - 34, bw = 300, bx = W / 2 - bw / 2;
-  ctx.fillStyle = 'rgba(23,23,25,.55)'; roundRect(bx, by, bw, 24, 12); ctx.fill();
+  const by = H - safeBottom - 38, bw = 340, bx = W / 2 - bw / 2;
+  ctx.fillStyle = 'rgba(23,23,25,.6)'; roundRect(bx, by, bw, 28, 14); ctx.fill();
   const g = ctx.createLinearGradient(bx, 0, bx + bw, 0); g.addColorStop(0, RED); g.addColorStop(1, RED_A);
-  ctx.fillStyle = g; roundRect(bx + 2, by + 2, Math.max(20, (bw - 4) * Math.min(1, k)), 20, 10); ctx.fill();
-  txt(label, W / 2, by + 13, 12, '#fff', 'center', true, 800);
+  ctx.fillStyle = g; roundRect(bx + 3, by + 3, Math.max(22, (bw - 6) * Math.min(1, k)), 22, 11); ctx.fill();
+  txt(label, W / 2, by + 15, 13, '#fff', 'center', true, 600);
 }
 function drawHUD() {
   const top = safeTop + 10;
@@ -1301,9 +1357,9 @@ function drawHUD() {
   else if (mode === 'compound') { big = sold; unit = L('SOLD', 'اتباع'); line = `EGP ${value.toFixed(1)}M`; }
   else { big = fz.score; unit = L('PTS', 'نقطة'); line = L(`Apartment ${fz.apt} · ${fz.done}/${fz.need}`, `شقة ${fz.apt} · ${fz.done}/${fz.need}`); }
   txt(String(big), 24, top + 26, 30, '#fff', 'left', false, 900);
-  ctx.font = `900 30px ${FONT}`; const nw = ctx.measureText(String(big)).width;
-  txt(unit, 30 + nw, top + 28, 12, 'rgba(255,255,255,.75)', 'left', false, 800);
-  txt(line, 24, top + 50, 12, '#ffd166', 'left', false, 800);
+  ctx.font = `700 30px ${FONT}`; const nw = ctx.measureText(String(big)).width;
+  txt(unit, 30 + nw, top + 28, 13, 'rgba(255,255,255,.8)', 'left', false, 600);
+  txt(line, 24, top + 50, 13, '#ffd166', 'left', false, 600);
   ctx.fillStyle = 'rgba(23,23,25,.5)'; roundRect(W - 160, top, 150, 62, 18); ctx.fill(); ctx.strokeStyle = 'rgba(255,255,255,.2)'; ctx.stroke();
   const nH = Math.max(START_HEARTS, hearts), sp = Math.min(24, 124 / (nH - 1)), hs = Math.min(1, sp / 22) * (1 + (heartFx > 0 ? Math.sin(heartFx * 0.5) * 0.15 : 0));
   for (let i = 0; i < nH; i++) heart(W - 142 + i * sp, top + 22, hs, i < hearts);
@@ -1311,6 +1367,7 @@ function drawHUD() {
   glassBtn(B.pause, '❚❚', { size: 16 });
   let py = top + 74;
   if (combo >= 2) { const s = 1 + Math.sin(frames * 0.3) * 0.05; ctx.save(); ctx.translate(W / 2, py + 10); ctx.scale(s, s); txt(`🔥 ${L('COMBO', 'كومبو')} ×${combo}`, 0, 0, 20, '#ffd166', 'center', true); ctx.restore(); py += 26; }
+  if (mode === 'furnish' && combo >= 8) txt(L('🔥 FEVER ×2', '🔥 حماس ×٢'), W / 2, py + 10, 17, '#ff8a3d', 'center', true, 700);
   if (mode !== 'furnish') {
     const chips = [];
     if (pinLeft > 0) chips.push(`📍 ×${pinLeft}`); if (slowLeft > 0) chips.push(`🔍 ×${slowLeft}`);
@@ -1344,15 +1401,25 @@ function drawFurnish() {
     if (key === 'living') { ctx.fillStyle = 'rgba(180,1,1,.12)'; roundRect(r.x + r.w * 0.2, r.y + r.h * 0.3, r.w * 0.6, r.h * 0.5, 10); ctx.fill(); }
     ctx.restore();
     // what is placed so far
-    const items = fz.placed[key], size = 26, cols = Math.max(1, Math.floor((r.w - 16) / (size + 6)));
-    items.forEach((e, i) => { const cx = r.x + 14 + (i % cols) * (size + 6) + size / 2, cyy = r.y + 46 + Math.floor(i / cols) * (size + 6); ctx.font = `${size}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(e, cx, cyy); });
+    const items = fz.placed[key], size = 30, cols = Math.max(1, Math.floor((r.w - 16) / (size + 8)));
+    items.forEach((it, i) => {
+      const cx = r.x + 14 + (i % cols) * (size + 8) + size / 2, cyy = r.y + 54 + Math.floor(i / cols) * (size + 8);
+      const k = it.t < 1 ? 1 + Math.sin(it.t * Math.PI) * 0.6 : 1 + Math.sin(frames * 0.08 + i) * 0.03;
+      ctx.save(); ctx.translate(cx, cyy); ctx.scale(k, k);
+      ctx.fillStyle = 'rgba(0,0,0,.12)'; ctx.beginPath(); ctx.ellipse(0, size * 0.42, size * 0.38, 4, 0, 0, 7); ctx.fill();
+      if (it.gold) { ctx.shadowColor = '#ffd166'; ctx.shadowBlur = 12; }
+      ctx.font = `${size}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(it.e, 0, 0); ctx.restore();
+    });
     ctx.textBaseline = 'alphabetic';
+    // flash the room you picked: green for right, red for wrong
+    if (fz.glow && fz.glow.dir === d) { ctx.save(); ctx.globalAlpha = fz.glow.t / 24; ctx.strokeStyle = fz.glow.ok ? '#2fd176' : RED_A; ctx.lineWidth = 6; roundRect(r.x + 3, r.y + 3, r.w - 6, r.h - 6, 8); ctx.stroke(); ctx.fillStyle = fz.glow.ok ? 'rgba(47,209,118,.15)' : 'rgba(255,48,69,.18)'; ctx.fill(); ctx.restore(); }
+    if (combo >= 8) { ctx.save(); ctx.strokeStyle = `hsl(${(frames * 4 + DIRS.indexOf(d) * 90) % 360},90%,60%)`; ctx.lineWidth = 3; roundRect(r.x + 1.5, r.y + 1.5, r.w - 3, r.h - 3, 8); ctx.stroke(); ctx.restore(); }
     // label with direction
     const label = `${ARROW[d]}  ${L(RM.en, RM.ar)}`;
-    ctx.font = `900 15px ${FONT}`; const tw = ctx.measureText(label).width + 22;
-    const lx = r.x + r.w / 2 - tw / 2, ly = r.y + 8;
-    ctx.fillStyle = 'rgba(23,23,25,.78)'; roundRect(lx, ly, tw, 26, 13); ctx.fill();
-    txt(label, r.x + r.w / 2, ly + 13, 15, '#fff', 'center', false, 900);
+    ctx.font = `600 16px ${FONT}`; const tw = ctx.measureText(label).width + 26;
+    const lx = r.x + r.w / 2 - tw / 2, ly = r.y + 9;
+    softShadow(8, 2, 0.2); ctx.fillStyle = CHAR; roundRect(lx, ly, tw, 30, 15); ctx.fill(); noShadow();
+    txt(label, r.x + r.w / 2, ly + 15.5, 16, '#fff', 'center', false, 600);
   }
   // hub: KWREDi holds the next item
   const h = B.hub, hx = h.x + h.w / 2, hy = h.y + h.h / 2;
@@ -1366,12 +1433,23 @@ function drawFurnish() {
   const it = fz.item;
   if (it) {
     const iy = h.y + 52, k = it.pop, frac = it.t / it.max;
-    ctx.save(); ctx.translate(hx, iy); ctx.scale(k, k);
-    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(0, 0, 34, 0, 7); ctx.fill();
-    ctx.strokeStyle = frac < 0.3 ? RED_A : '#2fb36b'; ctx.lineWidth = 6; ctx.lineCap = 'round'; ctx.beginPath(); ctx.arc(0, 0, 34, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac); ctx.stroke();
-    const wob = frac < 0.3 ? Math.sin(frames * 0.8) * 0.1 : 0; ctx.rotate(wob);
-    ctx.font = `38px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(it.e, 0, 2); ctx.textBaseline = 'alphabetic';
+    const bob = Math.sin(frames * 0.12) * 3;
+    ctx.save(); ctx.translate(hx, iy + bob); ctx.scale(k, k);
+    if (it.gold) { ctx.save(); ctx.rotate(frames * 0.03); ctx.fillStyle = 'rgba(255,209,102,.35)'; for (let a = 0; a < 8; a++) { ctx.rotate(Math.PI / 4); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-8, -58); ctx.lineTo(8, -58); ctx.fill(); } ctx.restore(); }
+    softShadow(12, 4, 0.3); ctx.fillStyle = it.gold ? '#fff6d8' : '#fff'; ctx.beginPath(); ctx.arc(0, 0, 38, 0, 7); ctx.fill(); noShadow();
+    ctx.strokeStyle = 'rgba(0,0,0,.08)'; ctx.lineWidth = 7; ctx.beginPath(); ctx.arc(0, 0, 38, 0, 7); ctx.stroke();
+    ctx.strokeStyle = frac < 0.3 ? RED_A : frac < 0.6 ? '#ffb020' : '#2fb36b'; ctx.lineWidth = 7; ctx.lineCap = 'round'; ctx.beginPath(); ctx.arc(0, 0, 38, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac); ctx.stroke();
+    const wob = frac < 0.3 ? Math.sin(frames * 0.8) * 0.12 : Math.sin(frames * 0.07) * 0.05; ctx.rotate(wob);
+    ctx.font = `42px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(it.e, 0, 2); ctx.textBaseline = 'alphabetic';
+    if (it.gold) txt('⭐', 28, -28, 18, '#ffd166');
     ctx.restore();
+    // first apartment: show where the first items go
+    if (fz.apt === 1 && fz.total < 3 && it.t < it.max - 40) {
+      const d = DIRS.find(dd => fz.map[dd] === it.room), r = B.room[d], pulse = Math.sin(frames * 0.2) * 6;
+      const tx = d === 'left' ? h.x - 4 - pulse : d === 'right' ? h.x + h.w + 4 + pulse : hx, ty = d === 'up' ? h.y - 4 - pulse : d === 'down' ? h.y + h.h + 4 + pulse : hy;
+      ctx.save(); ctx.globalAlpha = 0.9; txt('👆', tx, ty, 30, '#fff'); ctx.restore();
+      txt(T(`Press ${ARROW[d]}`, `Swipe ${ARROW[d]}`), hx, iy + 58, 15, '#fff', 'center', true, 600);
+    }
   }
   if (fz.fly) {   // the item flying to the room you chose
     const f = fz.fly, r = B.room[f.dir], e = f.t < 1 ? 1 - Math.pow(1 - f.t, 3) : 1;
@@ -1381,7 +1459,16 @@ function drawFurnish() {
     if (!f.ok) txt('✖', 16, -16, 22, RED_A, 'center', true);
     ctx.textBaseline = 'alphabetic'; ctx.restore();
   }
-  if (fz.newApt) { ctx.fillStyle = `rgba(255,255,255,${Math.min(0.5, (110 - fz.newApt) / 60)})`; ctx.fillRect(0, 0, W, H); }
+  if (fz.newApt) {   // move-in moment: a family walks in and gets the keys
+    ctx.fillStyle = `rgba(23,23,25,${Math.min(0.55, (150 - fz.newApt) / 50)})`; ctx.fillRect(0, 0, W, H);
+    const t = fz.family ? fz.family.t : 0, k = Math.min(1, t / 50), cy = H / 2;
+    softShadow(24, 10, 0.35); ctx.fillStyle = '#fff'; roundRect(W / 2 - 150, cy - 110, 300, 220, 30); ctx.fill(); noShadow();
+    txt('🏡', W / 2, cy - 52, 64, '#fff');
+    txt(fz.family ? fz.family.who : '', W / 2 - 120 + 120 * (1 - Math.pow(1 - k, 3)), cy + 10 + Math.abs(Math.sin(t * 0.25)) * -6, 40, '#fff');
+    if (t > 50) txt('🔑', W / 2 + 46, cy + 4 - Math.min(20, (t - 50)), 26, '#fff');
+    txt(L(`Apartment ${fz.apt} is home!`, `شقة ${fz.apt} بقت بيت!`), W / 2, cy + 62, 20, CHAR, 'center', false, 700);
+    txt(L('A family moved in 🎉', 'عيلة سكنت فيها 🎉') + (fz.family ? `  ·  +${fz.family.bonus} 🔑` : ''), W / 2, cy + 88, 15, '#6b6b73', 'center', false, 500);
+  }
   drawParticles(0);
   for (const p of pops) { ctx.globalAlpha = 1 - p.life / 60; txt(p.text, p.x, p.y, p.size, p.color, 'center', true); } ctx.globalAlpha = 1;
   ctx.restore();
@@ -1392,16 +1479,23 @@ function drawTitle() {
   drawBackdrop(gcy, alt);
   const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, 'rgba(23,23,25,.75)'); g.addColorStop(0.45, 'rgba(23,23,25,.15)'); g.addColorStop(1, 'rgba(23,23,25,.55)');
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = 'rgba(23,23,25,.5)'; roundRect(12, safeTop + 14, 104, 40, 20); ctx.fill();
-  txt(`🔑 ${keysTotal}`, 64, safeTop + 35, 18, '#6cf08a', 'center', false, 900);
-  glassBtn(B.lang, lang === 'en' ? 'ع' : 'EN', { size: 18 });
-  glassBtn(B.snd, soundOn ? '🔊' : '🔇', { size: 18 });
-  glassBtn(B.mus, '🎵', { size: 18, alpha: musicOn && soundOn ? 1 : 0.4 });
-  glassBtn(B.xmas, '🎄', { size: 18, active: xmas, alpha: xmas ? 1 : 0.55 });
-  const G = GAMES[gIdx], ty = safeTop + 92 + Math.sin(frames * 0.04) * 3;
-  txt('KWREDi', W / 2, ty, 50, RED_A, 'center', true, 900);
-  txt(xmas ? L('CHRISTMAS GAMES', 'ألعاب الكريسماس') : L('GAMES', 'ألعاب'), W / 2, ty + 40, 20, '#fff', 'center', true, 900);
-  if (dailyBonus && frames < 600) { const a = Math.min(1, (600 - frames) / 60); ctx.globalAlpha = a; ctx.fillStyle = '#6cf08a'; roundRect(W / 2 - 100, ty + 58, 200, 24, 12); ctx.fill(); txt(L(`🎁 Daily bonus +${dailyBonus} keys!`, `🎁 هدية النهارده +${dailyBonus} مفتاح!`), W / 2, ty + 70, 13, CHAR, 'center', false, 900); ctx.globalAlpha = 1; }
+  // keys pill
+  ctx.font = `700 18px ${FONT}`; const kw = ctx.measureText(String(keysTotal)).width + 58;
+  softShadow(10, 3, 0.25); ctx.fillStyle = 'rgba(255,255,255,.95)'; roundRect(14, safeTop + 14, kw, 44, 22); ctx.fill(); noShadow();
+  ctx.fillStyle = '#2fb36b'; ctx.beginPath(); ctx.arc(36, safeTop + 36, 15, 0, 7); ctx.fill();
+  txt('🔑', 36, safeTop + 37, 15, '#fff'); txt(String(keysTotal), 58, safeTop + 37, 18, CHAR, 'left', false, 700);
+  iconBtn(B.lang, lang === 'en' ? 'ع' : 'EN');
+  iconBtn(B.snd, 'snd', soundOn);
+  iconBtn(B.mus, 'mus', musicOn && soundOn);
+  iconBtn(B.xmas, '🎄', xmas);
+  const G = GAMES[gIdx], ty = safeTop + 104 + Math.sin(frames * 0.04) * 3;
+  ctx.save(); ctx.shadowColor = 'rgba(80,0,0,.55)'; ctx.shadowOffsetY = 4; ctx.shadowBlur = 0;
+  txt('KWREDi', W / 2, ty, 58, '#fff', 'center', false, 700); ctx.restore();
+  const sub = xmas ? L('🎄 CHRISTMAS GAMES', '🎄 ألعاب الكريسماس') : L('REAL ESTATE GAMES', 'ألعاب العقارات');
+  ctx.font = `600 15px ${FONT}`; const sw2 = ctx.measureText(sub).width + 32;
+  ctx.fillStyle = RED; roundRect(W / 2 - sw2 / 2, ty + 34, sw2, 30, 15); ctx.fill();
+  txt(sub, W / 2, ty + 50, 15, '#fff', 'center', false, 600);
+  if (dailyBonus && frames < 600) { const a = Math.min(1, (600 - frames) / 60); ctx.globalAlpha = a; ctx.fillStyle = '#6cf08a'; roundRect(W / 2 - 115, ty + 74, 230, 30, 15); ctx.fill(); txt(L(`🎁 Daily bonus +${dailyBonus} keys!`, `🎁 هدية النهارده +${dailyBonus} مفتاح!`), W / 2, ty + 89, 15, CHAR, 'center', false, 600); ctx.globalAlpha = 1; }
   const r = redi, rb = B.rb, float = Math.sin(frames * 0.05) * 6;
   const wig = r.wiggle > 0 ? Math.sin(r.wiggle * 0.8) * 0.15 * (r.wiggle / 40) : 0;
   ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(W / 2, rb + 4, (52 - float) * B.rs / 0.78, 9, 0, 0, 7); ctx.fill();
@@ -1409,34 +1503,47 @@ function drawTitle() {
   if (r.sleep) { for (let i = 0; i < 3; i++) { const t = (frames * 0.01 + i / 3) % 1; ctx.globalAlpha = 1 - t; txt('z', W / 2 + 70 * B.rs + t * 30, rb - 160 * B.rs - t * 50, 16 + i * 6, '#fff', 'center', true); } ctx.globalAlpha = 1; }
   drawParticles(0);
   // game card
-  const c = B.card;
-  ctx.fillStyle = 'rgba(23,23,25,.62)'; roundRect(c.x, c.y, c.w, c.h, 20); ctx.fill(); ctx.strokeStyle = 'rgba(255,255,255,.3)'; ctx.lineWidth = 1.5; ctx.stroke();
-  txt(`${G.icon} ${L(G.en, G.ar)}`, W / 2, c.y + 26, 24, '#fff', 'center', false, 900);
-  const bst = mode === 'tower' ? bestOf(D.k) : +(store.get('kst-best-' + mode) || 0);
-  txt(L(G.sub[0], G.sub[1]) + ` · ${L('Best', 'الأفضل')} ${bst}`, W / 2, c.y + 54, 12, '#ffd166', 'center', false, 700);
-  for (let i = 0; i < GAMES.length; i++) { ctx.fillStyle = i === gIdx ? '#fff' : 'rgba(255,255,255,.35)'; ctx.beginPath(); ctx.arc(W / 2 - 16 + i * 16, c.y + c.h + 7, 3.5, 0, 7); ctx.fill(); }
-  glassBtn(B.gprev, '‹', { size: 32 }); glassBtn(B.gnext, '›', { size: 32 });
+  // game card: white, icon tile on the left, title, description, best score
+  const c = B.card, cp = pressK(c);
+  ctx.save(); ctx.translate(W / 2, c.y + c.h / 2); ctx.scale(1 - cp * 0.03, 1 - cp * 0.03); ctx.translate(-W / 2, -(c.y + c.h / 2));
+  softShadow(20, 8, 0.3); ctx.fillStyle = '#fff'; roundRect(c.x, c.y, c.w, c.h, 26); ctx.fill(); noShadow();
+  const tg = ctx.createLinearGradient(0, c.y + 14, 0, c.y + 86); tg.addColorStop(0, RED_A); tg.addColorStop(1, RED);
+  ctx.fillStyle = tg; roundRect(c.x + 14, c.y + 14, 72, 72, 20); ctx.fill();
+  txt(G.icon, c.x + 50, c.y + 52, 38, '#fff');
+  const tx0 = c.x + 100, bst = mode === 'tower' ? bestOf(D.k) : +(store.get('kst-best-' + mode) || 0);
+  txt(L(G.en, G.ar), tx0, c.y + 30, 22, CHAR, 'left', false, 700);
+  const dl = wrap(L(G.sub[0], G.sub[1]), c.w - 116, 14);
+  dl.slice(0, 2).forEach((l, i) => txt(l, tx0, c.y + 54 + i * 18, 14, '#6b6b73', 'left', false, 500));
+  const bt = `🏆 ${bst}`; ctx.font = `600 13px ${FONT}`; const bw = ctx.measureText(bt).width + 18;
+  ctx.fillStyle = '#fff4d6'; roundRect(c.x + c.w - bw - 12, c.y + 14, bw, 24, 12); ctx.fill();
+  txt(bt, c.x + c.w - bw / 2 - 12, c.y + 27, 13, '#9a6a00', 'center', false, 600);
+  ctx.restore();
+  for (let i = 0; i < GAMES.length; i++) { ctx.fillStyle = i === gIdx ? '#fff' : 'rgba(255,255,255,.4)'; roundRect(W / 2 - 26 + i * 20 - (i === gIdx ? 6 : 0), c.y + c.h + 10, i === gIdx ? 22 : 10, 8, 4); ctx.fill(); }
+  iconBtn(B.gprev, '‹'); iconBtn(B.gnext, '›');
   // second row: district (tower) or how to play
   const sb = B.sub, unl = mode !== 'tower' || isUnlocked(D);
   if (mode === 'tower') {
-    glassBtn(sb, `${unl ? '📍' : '🔒'} ${L(D.en, D.ar)}${unl ? '' : ` · ${D.unlock}`}`, { size: 15 });
-    glassBtn(B.dprev, '‹', { size: 22 }); glassBtn(B.dnext, '›', { size: 22 });
+    glassBtn(sb, `${unl ? '📍' : '🔒'} ${L(D.en, D.ar)}${unl ? '' : ` · ${D.unlock}`}`, { size: 16 });
+    glassBtn(B.dprev, '‹', { size: 24 }); glassBtn(B.dnext, '›', { size: 24 });
   } else {
-    txt(mode === 'compound' ? T('← → steer the crane · Space drops', 'Swipe ↔ to steer · tap to drop') : T('Arrow keys send items to rooms', 'Swipe items to the right room'), W / 2, sb.y + 19, 13, 'rgba(255,255,255,.9)', 'center', true, 800);
+    const ht = mode === 'compound' ? T('← → steer · Space drops', 'Swipe ↔ to steer · tap to drop') : T('Arrow keys → the right room', 'Swipe each item to its room');
+    ctx.font = `600 15px ${FONT}`; const hw = ctx.measureText(ht).width + 30;
+    ctx.fillStyle = 'rgba(30,30,36,.42)'; roundRect(W / 2 - hw / 2, sb.y + 4, hw, 34, 17); ctx.fill();
+    txt(ht, W / 2, sb.y + 21, 15, '#fff', 'center', false, 600);
   }
-  bigBtn(B.play, unl ? L('▶  PLAY!', '▶  يلا نلعب!') : '🔒', RED_A, RED, { pulse: unl, alpha: unl ? 1 : 0.6 });
+  bigBtn(B.play, unl ? L('PLAY', 'يلا نلعب') + '  ▶' : '🔒', RED_A, RED, { pulse: unl, alpha: unl ? 1 : 0.6, size: 30 });
   const s = SKINS[skinView], own = owned.has(s.k), eq = skinView === skinIdx;
-  glassBtn(B.skin, own ? `${L(s.en, s.ar)}${eq ? ' ✓' : ''}` : `${L(s.en, s.ar)} · 🔑 ${s.cost}`, { size: 16, active: eq, color: own ? '#fff' : (keysTotal >= s.cost ? '#6cf08a' : 'rgba(255,255,255,.6)') });
-  glassBtn(B.sprev, '‹', { size: 28 }); glassBtn(B.snext, '›', { size: 28 });
-  txt(T('← → pick a game · Space to play · X Christmas · L language', 'Tap a game, then PLAY'), W / 2, H - safeBottom - 30, 12, 'rgba(255,255,255,.75)', 'center', true, 700);
-  if (bubble) drawBubble(W / 2 + 40, B.redi.y + 20);
+  glassBtn(B.skin, own ? `👕 ${L(s.en, s.ar)}${eq ? '  ✓' : ''}` : `👕 ${L(s.en, s.ar)} · 🔑 ${s.cost}`, { size: 16, active: eq, color: own ? null : (keysTotal >= s.cost ? '#6cf08a' : 'rgba(255,255,255,.7)') });
+  glassBtn(B.sprev, '‹', { size: 26 }); glassBtn(B.snext, '›', { size: 26 });
+  txt(T('← → game  ·  Space play  ·  X Christmas  ·  L language', 'Tap ‹ › to pick a game'), W / 2, H - safeBottom - 22, 13, 'rgba(255,255,255,.85)', 'center', false, 500);
+  if (bubble) drawBubble(W / 2 - 70 * B.rs + 36, B.rb - 120 * B.rs, 'left');
 }
 function drawOver() {
   ctx.fillStyle = 'rgba(10,10,14,.6)'; ctx.fillRect(0, 0, W, H);
   const p = B.panel, k = Math.min(1, overTimer / 20), e = 1 - Math.pow(1 - k, 3);
   ctx.save(); ctx.translate(0, (1 - e) * 80); ctx.globalAlpha = e;
-  ctx.fillStyle = 'rgba(255,255,255,.96)'; roundRect(p.x, p.y, p.w, p.h, 28); ctx.fill();
-  ctx.fillStyle = RED; roundRect(p.x, p.y, p.w, 8, 4); ctx.fill();
+  softShadow(30, 12, 0.35); ctx.fillStyle = '#fff'; roundRect(p.x, p.y, p.w, p.h, 30); ctx.fill(); noShadow();
+  ctx.fillStyle = RED; roundRect(W / 2 - 30, p.y + p.h - 14, 60, 5, 3); ctx.fill();
   drawRedi(W / 2, p.y + 10, 0.42, { mood: redi.mood, squash: redi.squash, lookX: 0, lookY: 0.3, blink: redi.blink > 0, talk: redi.talk, skin: SKINS[skinIdx].k });
   const head = newRecord ? L('🏆 NEW RECORD!', '🏆 رقم قياسي جديد!') : mode === 'tower' ? L('TOWER SOLD!', 'البرج اتباع!') : mode === 'compound' ? L('COMPOUND DONE!', 'الكمبوند خلص!') : L('TIME TO MOVE IN!', 'وقت السكن!');
   txt(head, W / 2, p.y + 44, 26, newRecord ? '#e8a90c' : RED, 'center', false, 900);
@@ -1447,7 +1554,7 @@ function drawOver() {
   const stats = mode === 'furnish'
     ? [[`${fz.apt - (fz.done < fz.need ? 1 : 0)}`, L('apartments', 'شقق')], [`${maxCombo}`, L('best combo', 'أعلى كومبو')], [`+${keysRun} 🔑`, L('keys', 'مفاتيح')], [`${best}`, L('best', 'الأفضل')]]
     : [[`EGP ${value.toFixed(1)}M`, L('value', 'القيمة')], [`${perfects}`, L('perfects', 'مظبوط')], [`+${keysRun} 🔑`, L('keys', 'مفاتيح')], [`${best}`, L('best', 'الأفضل')]];
-  stats.forEach(([v, l], i) => { const x = p.x + 30 + i * ((p.w - 60) / 4) + (p.w - 60) / 8; txt(v, x, p.y + 172, 15, CHAR, 'center', false, 900); txt(l, x, p.y + 192, 11, '#777', 'center', false, 700); });
+  stats.forEach(([v, l], i) => { const x = p.x + 30 + i * ((p.w - 60) / 4) + (p.w - 60) / 8; txt(v, x, p.y + 172, 15, CHAR, 'center', false, 900); txt(l, x, p.y + 193, 13, '#80808a', 'center', false, 500); });
   ctx.restore();
   if (overTimer > 20) {
     bigBtn(B.again, L('↻  PLAY AGAIN', '↻  العب تاني'), RED_A, RED, { pulse: true, alpha: overTimer > 40 ? 1 : 0.5 });
@@ -1470,8 +1577,8 @@ function draw() {
     ctx.fillStyle = 'rgba(10,10,14,.65)'; ctx.fillRect(0, 0, W, H);
     txt(L('PAUSED', 'استراحة'), W / 2, H / 2 - 100, 40, '#fff', 'center', true);
     bigBtn(B.resume, L('▶  RESUME', '▶  كمّل'), RED_A, RED);
-    glassBtn(B.psnd, soundOn ? L('🔊 Sound', '🔊 الصوت') : L('🔇 Sound', '🔇 الصوت'), { size: 16 });
-    glassBtn(B.pmus, L('🎵 Music', '🎵 الموسيقى'), { size: 16, alpha: musicOn ? 1 : 0.45 });
+    glassBtn(B.psnd, L('Sound ', 'الصوت ') + (soundOn ? L('on', 'شغال') : L('off', 'مقفول')), { size: 16, active: soundOn });
+    glassBtn(B.pmus, L('Music ', 'الموسيقى ') + (musicOn ? L('on', 'شغالة') : L('off', 'مقفولة')), { size: 16, active: musicOn });
     glassBtn(B.quit, L('Quit to menu', 'القائمة الرئيسية'), { size: 16 });
   }
   if (state === 'over') drawOver();
