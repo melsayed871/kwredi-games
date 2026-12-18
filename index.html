@@ -34,7 +34,8 @@
 <script>
 'use strict';
 // ===================== PLATFORM LAYER =====================
-const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+const cv = document.getElementById('c');
+let ctx = cv.getContext('2d');   // swapped briefly to draw the share card
 const W = 480; let H = 640;
 const TOUCH = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 if (TOUCH) document.body.classList.add('touch');
@@ -118,7 +119,7 @@ document.addEventListener('pointerdown', e => {
   const pt = toGame(e); pointer = pt; idleT = 0;
   pressAt = { pt, t: 12 };
   if (state !== 'play') { tapMenu(pt); return; }
-  if (paused || hitPause(pt)) { tapPlay(pt); return; }
+  if (paused || hitPause(pt) || inRect(pt, B.cam)) { tapPlay(pt); return; }
   swipe0 = { id: e.pointerId, x: e.clientX, y: e.clientY, pt, fired: false };
 }, { capture: true, passive: false });
 document.addEventListener('pointermove', e => {
@@ -176,6 +177,7 @@ const SKINS = [
   { k: 'shades',  en: 'Beach Shades',ar: 'نضارة الساحل', cost: 160 },
   { k: 'phones',  en: 'DJ KWREDi',   ar: 'دي جي ريدي', cost: 250 },
   { k: 'crown',   en: 'Tycoon Crown',ar: 'تاج المليونير', cost: 400 },
+  { k: 'streak',  en: 'Streak Star', ar: 'نجمة الاستمرار', cost: 0, streak: 7 },
 ];
 const POWERS = {
   mega: { icon: '🏢', shape: 'building', color: '#ffd166', en: 'MEGA FLOOR!', ar: 'دور ميجا!' },
@@ -206,12 +208,150 @@ let skinIdx = Math.max(0, SKINS.findIndex(s => s.k === (store.get('kst-skin') ||
 const bestOf = k => +(store.get('kst-best-' + k) || 0);
 const bestAll = () => Math.max(...DISTRICTS.map(d => bestOf(d.k)));
 const isUnlocked = d => bestAll() >= d.unlock;
-function addKeys(n) { keysTotal += n; store.set('kst-keys', keysTotal); }
+function addKeys(n, quiet) { keysTotal += n; store.set('kst-keys', keysTotal); if (n > 0 && !quiet && state === 'play') mEvent('keys', n); }
 
 // Daily bonus keys
 const today = new Date().toISOString().slice(0, 10);
 let dailyBonus = 0;
-if (store.get('kst-day') !== today) { dailyBonus = store.get('kst-day') ? 15 : 25; store.set('kst-day', today); addKeys(dailyBonus); }
+if (store.get('kst-day') !== today) { dailyBonus = store.get('kst-day') ? 15 : 25; store.set('kst-day', today); addKeys(dailyBonus, true); }
+
+// ---------- Daily missions + streak ----------
+const dayKey = (d = new Date()) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+const yesterdayKey = () => { const d = new Date(); d.setDate(d.getDate() - 1); return dayKey(d); };
+const MISSIONS = [
+  { id: 't_floors', g: 'tower', ev: 't_floors', kind: 'max', n: 20, en: 'Build 20 floors in one tower', ar: 'ابني ٢٠ دور في برج واحد' },
+  { id: 't_perf', g: 'tower', ev: 'perfect', kind: 'add', n: 12, en: 'Make 12 perfect drops', ar: 'اعمل ١٢ نزلة مظبوطة' },
+  { id: 't_combo', g: 'tower', ev: 'combo', kind: 'max', n: 6, en: 'Reach a 6× combo in Sky Tower', ar: 'وصل لكومبو ×٦ في البرج' },
+  { id: 'c_sold', g: 'compound', ev: 'c_soldRun', kind: 'max', n: 3, en: 'Sell 3 homes in one game', ar: 'بيع ٣ بيوت في جيم واحد' },
+  { id: 'c_twin', g: 'compound', ev: 'c_twin', kind: 'add', n: 1, en: 'Sell a twin house', ar: 'بيع توين هاوس' },
+  { id: 'c_perfect', g: 'compound', ev: 'c_allPerfect', kind: 'add', n: 1, en: 'Sell a home with all-perfect floors', ar: 'بيع بيت أدواره كلها مظبوطة' },
+  { id: 'c_value', g: 'compound', ev: 'c_value', kind: 'max', n: 40, en: 'Reach EGP 40M in sales', ar: 'وصل مبيعاتك ٤٠ مليون' },
+  { id: 'f_apts', g: 'furnish', ev: 'f_aptsRun', kind: 'max', n: 2, en: 'Furnish 2 apartments in one game', ar: 'جهّز شقتين في جيم واحد' },
+  { id: 'f_items', g: 'furnish', ev: 'f_item', kind: 'add', n: 25, en: 'Put 25 items in the right room', ar: 'حط ٢٥ حاجة في أوضتها' },
+  { id: 'f_gold', g: 'furnish', ev: 'f_gold', kind: 'add', n: 2, en: 'Catch 2 golden items', ar: 'امسك حاجتين دهب' },
+  { id: 'f_fever', g: 'furnish', ev: 'f_combo', kind: 'max', n: 8, en: 'Reach FEVER (8× combo)', ar: 'وصل للحماس (كومبو ×٨)' },
+  { id: 'a_keys', g: null, ev: 'keys', kind: 'add', n: 40, en: 'Earn 40 keys in any game', ar: 'اكسب ٤٠ مفتاح في أي لعبة' },
+];
+const MISSION_KEYS = 10;
+function newDaily() {
+  const day = dayKey(); let h = 2166136261;
+  for (const ch of day) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
+  const rnd = () => (h = (Math.imul(h, 1664525) + 1013904223) >>> 0) / 4294967296;
+  const ids = ['tower', 'compound', 'furnish'].map(g => { const pool = MISSIONS.filter(m => m.g === g); return pool[Math.floor(rnd() * pool.length)].id; });
+  if (rnd() < 0.3) ids[Math.floor(rnd() * 3)] = 'a_keys';
+  return { day, ids, prog: {}, done: {}, all: false };
+}
+let daily = (() => { try { const d = JSON.parse(store.get('kst-daily') || 'null'); if (d && d.day === dayKey()) return d; } catch (e) {} return newDaily(); })();
+let streak = (() => { try { return JSON.parse(store.get('kst-streak') || 'null') || { n: 0, last: '' }; } catch (e) { return { n: 0, last: '' }; } })();
+const streakNow = () => (streak.last === dayKey() || streak.last === yesterdayKey()) ? streak.n : 0;
+const missionsDone = () => daily.ids.filter(id => daily.done[id]).length;
+let missionsOpen = false;
+// Something happened in a game: move any matching mission forward.
+function mEvent(ev, v = 1) {
+  if (daily.day !== dayKey()) daily = newDaily();
+  let changed = false;
+  for (const id of daily.ids) {
+    const m = MISSIONS.find(x => x.id === id);
+    if (!m || m.ev !== ev || daily.done[id]) continue;
+    const p = daily.prog[id] || 0, np = Math.min(m.n, m.kind === 'max' ? Math.max(p, v) : p + v);
+    if (np === p) continue;
+    daily.prog[id] = np; changed = true;
+    if (np >= m.n) {
+      daily.done[id] = true; addKeys(MISSION_KEYS, true); keysRun += MISSION_KEYS;
+      toast(L('Mission done! +' + MISSION_KEYS + ' 🔑', 'المهمة خلصت! +' + MISSION_KEYS + ' 🔑'), '✓', L(m.en, m.ar)); sfx.record();
+    }
+  }
+  if (!daily.all && daily.ids.every(id => daily.done[id])) {
+    daily.all = true; changed = true;
+    streak.n = streak.last === dayKey() ? streak.n : streak.last === yesterdayKey() ? streak.n + 1 : 1;
+    streak.last = dayKey(); store.set('kst-streak', JSON.stringify(streak));
+    const bonus = 20 + 5 * Math.min(streak.n, 6); addKeys(bonus, true); keysRun += bonus;
+    toast(L(`All missions done! +${bonus} 🔑`, `كل المهام خلصت! +${bonus} 🔑`), '🔥', L(`Streak: ${streak.n} day${streak.n > 1 ? 's' : ''} in a row`, `الاستمرار: ${streak.n} يوم ورا بعض`));
+    if (streak.n >= 7 && !owned.has('streak')) { owned.add('streak'); store.set('kst-owned', [...owned].join(',')); toast(L('New look: Streak Star!', 'لوك جديد: نجمة الاستمرار!'), '⭐', L('7 days in a row. Legend!', '٧ أيام ورا بعض. أسطورة!')); }
+  }
+  if (changed) store.set('kst-daily', JSON.stringify(daily));
+}
+
+// ---------- Toasts (mission messages) ----------
+let toasts = [];
+function toast(text, icon = '✓', sub) { toasts.push({ text, icon, sub, t: 170 }); }
+function drawToast() {
+  const tt = toasts[0]; if (!tt) return;
+  const k = Math.min(1, (170 - tt.t) / 12, tt.t / 12), y = safeTop + 8 - (1 - k) * 90;
+  ctx.save(); softShadow(18, 6, 0.3); ctx.fillStyle = '#fff'; roundRect(14, y, W - 28, 60, 22); ctx.fill(); noShadow();
+  ctx.fillStyle = tt.icon === '✓' ? '#2fb36b' : tt.icon === '🔥' ? '#ff7a1a' : RED; ctx.beginPath(); ctx.arc(46, y + 30, 19, 0, 7); ctx.fill();
+  txt(tt.icon, 46, y + 31, tt.icon === '✓' ? 22 : 18, '#fff', 'center', false, 700);
+  txt(tt.text, 76, y + (tt.sub ? 22 : 30), 16, CHAR, 'left', false, 700);
+  if (tt.sub) txt(tt.sub, 76, y + 42, 13, '#6b6b73', 'left', false, 500);
+  ctx.restore();
+}
+
+// ---------- Vibration (Android: vibrate API; iPhone: the switch-toggle tick) ----------
+let hapticOn = store.get('kst-haptic') !== '0';
+const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+function iosTick() {
+  try { const lb = document.createElement('label'); lb.ariaHidden = 'true'; lb.style.display = 'none'; const i = document.createElement('input'); i.type = 'checkbox'; i.setAttribute('switch', ''); lb.appendChild(i); document.head.appendChild(lb); lb.click(); lb.remove(); } catch (e) {}
+}
+function buzz(p) {
+  if (!hapticOn || !TOUCH) return;
+  try { if (navigator.vibrate) { navigator.vibrate(p); return; } } catch (e) {}
+  if (IOS) iosTick();
+}
+function toggleHaptic() { hapticOn = !hapticOn; store.set('kst-haptic', hapticOn ? '1' : '0'); sfx.tap(); if (hapticOn) buzz(40); }
+
+// ---------- Share card (Instagram Story size, 1080×1920) ----------
+const GAME_URL = 'melsayed871.github.io/kwredi-games';
+let shareFile = null, pauseShot = null, overShot = null;
+function snapCanvas() { const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height; c.getContext('2d').drawImage(cv, 0, 0); return c; }
+function buildCard(shot, final) {
+  shareFile = null;
+  const S = 2.25, CH = 1920 / S, c = document.createElement('canvas'); c.width = 1080; c.height = 1920;
+  const main = ctx; ctx = c.getContext('2d'); ctx.setTransform(S, 0, 0, S, 0, 0);
+  try {
+    const G = GAMES[gIdx], sc = score();
+    const g = ctx.createLinearGradient(0, 0, W, CH);
+    if (xmas) { g.addColorStop(0, '#173a6b'); g.addColorStop(1, '#0b1630'); } else { g.addColorStop(0, RED_A); g.addColorStop(0.55, RED); g.addColorStop(1, '#4a000a'); }
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, CH);
+    ctx.fillStyle = 'rgba(255,255,255,.06)'; for (const [x, y, r] of [[60, 120, 90], [430, 260, 120], [80, 760, 110], [420, 820, 70]]) { ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); }
+    if (xmas) { ctx.fillStyle = 'rgba(255,255,255,.8)'; for (let i = 0; i < 70; i++) { ctx.beginPath(); ctx.arc(hash(i) * W, hash(i + 99) * CH, 1 + hash(i + 7) * 2.4, 0, 7); ctx.fill(); } }
+    ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowOffsetY = 4; txt('KWREDi', W / 2, 150, 56, '#fff', 'center', false, 700); ctx.restore();
+    const gl = `${G.icon} ${L(G.en, G.ar)}`; ctx.font = `600 17px ${FONT}`; const gw = ctx.measureText(gl).width + 34;
+    ctx.fillStyle = 'rgba(255,255,255,.95)'; roundRect(W / 2 - gw / 2, 186, gw, 32, 16); ctx.fill(); txt(gl, W / 2, 203, 17, RED, 'center', false, 600);
+    // the game screen, as it is right now
+    const fx = 60, fy = 236, fwid = 360, fh = 290;
+    const sw = shot.width, shh = Math.min(shot.height, sw * fh / fwid), sy = Math.max(0, Math.min(shot.height - shh, shot.height * 0.5 - shh / 2));
+    ctx.save(); softShadow(24, 10, 0.4); ctx.fillStyle = '#fff'; roundRect(fx - 7, fy - 7, fwid + 14, fh + 14, 26); ctx.fill(); noShadow();
+    roundRect(fx, fy, fwid, fh, 20); ctx.clip(); ctx.drawImage(shot, 0, sy, sw, shh, fx, fy, fwid, fh); ctx.restore();
+    ctx.fillStyle = final ? CHAR : '#2fb36b'; roundRect(fx + 12, fy + 12, final ? 104 : 116, 26, 13); ctx.fill();
+    txt(final ? L('FINAL SCORE', 'النتيجة') : L('● PLAYING NOW', '● بلعب دلوقتي'), fx + (final ? 64 : 70), fy + 25.5, 12, '#fff', 'center', false, 700);
+    // KWREDi and his challenge
+    drawRedi(118, 640, 0.56, { mood: 'party', squash: 0, lookX: 0.6, lookY: 0, skin: SKINS[skinIdx].k, xmas });
+    const bt = L('Can you beat me?', 'تقدر تغلبني؟'); ctx.font = `700 18px ${FONT}`; const bw = ctx.measureText(bt).width + 30;
+    ctx.fillStyle = '#fff'; roundRect(196, 548, bw, 44, 22); ctx.fill(); ctx.beginPath(); ctx.moveTo(200, 578); ctx.lineTo(184, 588); ctx.lineTo(206, 584); ctx.fill();
+    txt(bt, 196 + bw / 2, 570, 18, CHAR, 'center', false, 700);
+    const unit = mode === 'tower' ? L(`floors · ${(sc * M_PER_FLOOR).toFixed(0)} m tall`, `دور · ${(sc * M_PER_FLOOR).toFixed(0)} م`) : mode === 'compound' ? L(`homes sold · EGP ${value.toFixed(1)}M`, `بيت اتباع · ${value.toFixed(1)} مليون`) : L('points', 'نقطة');
+    ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.3)'; ctx.shadowOffsetY = 3; txt(String(sc), 330, 630, 64, '#fff', 'center', false, 700); ctx.restore();
+    txt(unit, 330, 670, 15, 'rgba(255,255,255,.9)', 'center', false, 600);
+    const ft = L(`Play free 👉 ${GAME_URL}`, `العب ببلاش 👉 ${GAME_URL}`); ctx.font = `600 15px ${FONT}`; const fw2 = Math.min(W - 40, ctx.measureText(ft).width + 36);
+    ctx.fillStyle = '#fff'; roundRect(W / 2 - fw2 / 2, 700, fw2, 42, 21); ctx.fill(); txt(ft, W / 2, 721.5, 15, CHAR, 'center', false, 600);
+    txt('#KWREDi  ·  #KWRED', W / 2, 772, 14, 'rgba(255,255,255,.75)', 'center', false, 600);
+  } catch (e) {} finally { ctx = main; }
+  c.toBlob(b => { if (b) shareFile = new File([b], 'kwredi-games.png', { type: 'image/png' }); }, 'image/png');
+}
+// Must run from a click or key press (browsers only open the share sheet then).
+function shareNow() {
+  if (!shareFile) { toast(L('Getting your picture ready…', 'بجهز الصورة…'), '📸'); return; }
+  sfx.tap();
+  const files = [shareFile];
+  const save = () => {
+    try { const a = document.createElement('a'); a.href = URL.createObjectURL(shareFile); a.download = 'kwredi-games.png'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); } catch (e) {}
+    toast(L('Picture saved!', 'الصورة اتحفظت!'), '📸', L('Post it on your Instagram story', 'انزلها ستوري على انستجرام'));
+  };
+  if (TOUCH && navigator.canShare && navigator.canShare({ files })) navigator.share({ files, title: 'KWREDi Games' }).catch(e => { if (e && e.name !== 'AbortError') save(); });
+  else save();
+}
+function shareBtnNow() { return state === 'over' && overTimer > 40 ? B.share : state === 'play' && paused ? B.pshare : null; }
+cv.addEventListener('click', e => { const b = shareBtnNow(), pt = toGame(e); if (b && inRect(pt, b)) shareNow(); });
 
 // ---------- KWREDi's voice ----------
 const voiceBuf = { en: {}, ar: {} }, voiceLoading = { en: {}, ar: {} };
@@ -338,6 +478,9 @@ const sfx = {
   record() { [0, 4, 7, 12, 16].forEach((s, i) => beep(mtof(76 + s), mtof(76 + s), 0.18, 'triangle', 0.06, i * 0.09)); },
   over() { [7, 4, 0, -5].forEach((s, i) => beep(mtof(67 + s), mtof(67 + s) * 0.98, 0.22, 'triangle', 0.06, i * 0.14)); },
 };
+// Every sound also gives a little buzz on phones.
+const HAPTIC = { tap: 8, drop: 12, land: 14, perfect: [16, 40, 16], chop: 28, miss: [70, 50, 70], key: 10, power: [18, 30, 18, 30, 18], record: [30, 40, 30, 40, 80], over: 120 };
+for (const k in HAPTIC) { const f = sfx[k]; sfx[k] = (...a) => { buzz(HAPTIC[k]); return f(...a); }; }
 
 // ---------- Games ----------
 const GAMES = [
@@ -385,15 +528,24 @@ function layoutButtons() {
   B.rs = Math.max(0.5, Math.min(1.35, rAvail / 230));
   B.rb = rTop + rAvail / 2 + 80 * B.rs;
   B.redi = { x: W / 2 - 100 * B.rs, y: B.rb - 175 * B.rs, w: 200 * B.rs, h: 185 * B.rs };
-  B.pause = { x: W / 2 - 24, y: safeTop + 10, w: 48, h: 40 };
-  B.resume = { x: W / 2 - 120, y: H / 2 - 40, w: 240, h: 62 };
-  B.psnd = { x: W / 2 - 120, y: H / 2 + 40, w: 114, h: 48 };
-  B.pmus = { x: W / 2 + 6, y: H / 2 + 40, w: 114, h: 48 };
-  B.quit = { x: W / 2 - 120, y: H / 2 + 104, w: 240, h: 48 };
+  B.pause = { x: W / 2 - 52, y: safeTop + 10, w: 48, h: 40 };
+  B.cam = { x: W / 2 + 4, y: safeTop + 10, w: 48, h: 40 };
+  B.resume = { x: W / 2 - 130, y: H / 2 - 110, w: 260, h: 62 };
+  B.pshare = { x: W / 2 - 130, y: H / 2 - 30, w: 260, h: 56 };
+  B.psnd = { x: W / 2 - 130, y: H / 2 + 42, w: 125, h: 48 };
+  B.pmus = { x: W / 2 + 5, y: H / 2 + 42, w: 125, h: 48 };
+  B.pvib = { x: W / 2 - 130, y: H / 2 + 102, w: 260, h: 46 };
+  B.quit = { x: W / 2 - 130, y: TOUCH ? H / 2 + 160 : H / 2 + 102, w: 260, h: 46 };
+  B.daily = { x: 14, y: safeTop + 66, w: 112, h: 38 };
+  const mp = Math.max(safeTop + 14, H / 2 - 278);
+  B.mpanel = { x: 18, y: mp, w: W - 36, h: 556 };
+  B.mrow = [0, 1, 2].map(i => ({ x: 34, y: mp + 88 + i * 94, w: W - 68, h: 84 }));
+  B.mgo = { x: W / 2 - 120, y: mp + 478, w: 240, h: 58 };
   const py = Math.max(safeTop + 70, H / 2 - 220);
-  B.panel = { x: 30, y: py, w: W - 60, h: 380 };
-  B.again = { x: W / 2 - 125, y: py + 232, w: 250, h: 66 };
-  B.change = { x: W / 2 - 105, y: py + 314, w: 210, h: 46 };
+  B.panel = { x: 30, y: py, w: W - 60, h: 388 };
+  B.again = { x: W / 2 - 125, y: py + 240, w: 250, h: 62 };
+  B.change = { x: W / 2 - 150, y: py + 316, w: 142, h: 48 };
+  B.share = { x: W / 2 + 8, y: py + 316, w: 142, h: 48 };
   // Home Setup floor plan
   const top = safeTop + 120, bottom = H - safeBottom - 16, h = bottom - top, hR = Math.round(h * 0.26);
   const y1 = top + hR + 8, y2 = bottom - hR - 8;
@@ -424,7 +576,7 @@ function start() {
   debris = []; parts = []; pops = []; shake = 0; flash = 0; pinLeft = 0; slowLeft = 0;
   nextPowerAt = 5 + Math.floor(Math.random() * 3); lmIdx = 0; recordSaid = false; nearSaid = false; overDelay = 0; newRecord = false; banner = null;
   proj = null; projN = 0; sold = 0; prevBuilding = null; slideT = 0; building = null; nextT = 0; fz = null; cur = null; floors = null;
-  best = +(store.get(bestKey()) || 0); paused = false; frames = 0; overTimer = 0; tickleN = 0;
+  best = +(store.get(bestKey()) || 0); paused = false; pauseShot = null; overShot = null; shareFile = null; frames = 0; overTimer = 0; tickleN = 0;
   Object.assign(redi, { mode: 'ride', mood: 'happy', moodT: 50, squash: 0, sqv: 0, tilt: 0, shape: 'core', shapeT: 0, talk: 0, hop: null, wiggle: 0, sleep: false });
   state = 'play'; bubble = null;
   if (mode === 'furnish') { furnishStart(); return; }
@@ -479,9 +631,11 @@ function tapPlay(pt) {
     if (inRect(pt, B.resume)) { paused = false; sfx.tap(); }
     else if (inRect(pt, B.psnd)) toggleSound();
     else if (inRect(pt, B.pmus)) toggleMusic();
+    else if (TOUCH && inRect(pt, B.pvib)) toggleHaptic();
     else if (inRect(pt, B.quit)) { paused = false; state = 'title'; }
     return;
   }
+  if (inRect(pt, B.cam)) { paused = true; sfx.tap(); return; }
   if (hitPause(pt)) paused = true;
 }
 function land() {
@@ -496,6 +650,7 @@ function land() {
   const inside = cur.x >= top.x && cur.x + cur.w <= top.x + top.w;
   if (perfect) {
     combo++; perfects++; maxCombo = Math.max(maxCombo, combo);
+    if (mode === 'tower') { mEvent('perfect'); mEvent('combo', combo); }
     let w = cur.w;
     if (combo >= 3 && !top.lobby) w = Math.min(maxW(), w + 10);
     f = { x: clampX(cTop - w / 2, w), w, bounce: 1, grew: combo >= 3 && w > cur.w };
@@ -522,6 +677,7 @@ function land() {
   }
   f.n = n; f.power = cur.power; f.y = sy; f.perfect = perfect;
   floors.push(f);
+  if (mode === 'tower') mEvent('t_floors', count());
   sfx.land(); for (let i = 0; i < 10; i++) spark(f.x + Math.random() * f.w, sy + FH, 'rgba(255,255,255,.8)', 'dust');
   const k = 1 + (perfect ? 1 : 0) + (combo >= 5 ? 1 : 0);
   keysRun += k; addKeys(k);
@@ -558,6 +714,7 @@ function completeProject() {
   value += price; sold++;
   const bonus = 3 + (allPerfect ? 3 : 0); addKeys(bonus); keysRun += bonus;
   if (allPerfect || sold % 2 === 0) gainHeart(1);
+  mEvent('c_soldRun', sold); mEvent('c_value', Math.floor(value)); if (proj.k === 'twin') mEvent('c_twin'); if (allPerfect) mEvent('c_allPerfect');
   building = { floors: floors.slice(), proj, roofT: 0, price, allPerfect, stamp: 0 };
   cur = null; nextT = 130;
   sfx.record(); setMood('party', 130);
@@ -648,6 +805,7 @@ function furnishInput(dir, pt) {
     fz.fly = { e: it.e, room, dir, t: 0, ok: true, gold: it.gold };
     fz.glow = { dir, ok: true, t: 24 };
     if (fast) addPop(W / 2, B.hub.y - 6, L('⚡ FAST! +10', '⚡ سريع! +١٠'), '#7fd3ff', 18, true);
+    mEvent('f_item'); mEvent('f_combo', combo); if (it.gold) mEvent('f_gold');
     if (it.gold) { fz.golds++; addPop(W / 2, B.hub.y + 30, L('⭐ GOLDEN ×2', '⭐ ذهبي ×٢'), '#ffd166', 22, true); sfx.power(); }
     if (combo === 8) { banner = { text: L('FEVER! Points ×2', 'حماس! النقط ×٢'), icon: '🔥', t: 100 }; sfx.record(); }
     sfx.perfect(Math.min(combo, 10)); setMood(combo >= 4 ? 'party' : 'happy', 40); redi.squash = 0.25; redi.lookX = dir === 'left' ? -1 : dir === 'right' ? 1 : 0; redi.lookY = dir === 'up' ? -1 : dir === 'down' ? 1 : 0;
@@ -675,7 +833,7 @@ function updateFurnish() {
         fz.placed[f.room].push({ e: f.e, t: 0, gold: f.gold }); fz.done++;
         const r = B.room[f.dir]; for (let i = 0; i < 12; i++) parts.push({ x: r.x + r.w / 2, y: r.y + r.h / 2, vx: (Math.random() - .5) * 6, vy: (Math.random() - .5) * 6, life: 0, max: 30, color: ['#ffd166', '#fff', RED_A][i % 3], type: 'star', size: 3, rot: 0, scr: true });
         if (fz.done >= fz.need) {
-          const bonus = 5 + fz.apt; addKeys(bonus); keysRun += bonus; fz.score += 50 * fz.apt; gainHeart(1);
+          const bonus = 5 + fz.apt; addKeys(bonus); keysRun += bonus; fz.score += 50 * fz.apt; gainHeart(1); mEvent('f_aptsRun', fz.apt);
           sfx.record(); setMood('party', 120); say('f_done', true); fz.newApt = 150; fz.family = { t: 0, who: ['👨👩👧', '👫', '👩👦', '👴👵', '👨👩👦👦'][fz.apt % 5], bonus };
           for (let i = 0; i < 60; i++) parts.push({ x: W / 2 + (Math.random() - .5) * 300, y: H / 2, vx: (Math.random() - .5) * 9, vy: -Math.random() * 8, life: 0, max: 70, color: ['#ffd166', RED_A, '#fff', '#6cf08a'][i % 4], type: 'confetti', size: 6, rot: 0, scr: true });
           return;
@@ -708,17 +866,21 @@ function toggleXmas() {
 function press(k, repeat) {
   idleT = 0;
   if (state === 'title') {
-    if (k === 'enter' || k === ' ') { tryStart(); }
+    if (missionsOpen) { if (['escape', 'enter', ' ', 'd'].includes(k)) missionsOpen = false; return; }
+    if (k === 'd') { missionsOpen = true; sfx.tap(); }
+    else if (k === 'enter' || k === ' ') { tryStart(); }
     else if (k === 'arrowleft') { setGame(gIdx - 1); sfx.tap(); redi.squash = 0.2; }
     else if (k === 'arrowright') { setGame(gIdx + 1); sfx.tap(); redi.squash = 0.2; }
     else if (k === 'arrowup' && mode === 'tower') { setDistrict(dIdx + 1); sfx.tap(); }
     else if (k === 'arrowdown' && mode === 'tower') { setDistrict(dIdx - 1); sfx.tap(); }
     else if (k === 'l') toggleLang(); else if (k === 'm') toggleMusic(); else if (k === 's') toggleSound(); else if (k === 'x') toggleXmas();
   } else if (state === 'over') {
-    if (overTimer > 40 && (k === ' ' || k === 'enter')) { start(); say('again', true); }
+    if (overTimer > 40 && k === 'c') shareNow();
+    else if (overTimer > 40 && (k === ' ' || k === 'enter')) { start(); say('again', true); }
     else if (k === 'escape' || k === 'l') state = 'title';
   } else if (state === 'play') {
-    if (k === 'p' || k === 'escape') paused = !paused;
+    if (k === 'c') { if (paused) shareNow(); else paused = true; }
+    else if (k === 'p' || k === 'escape') paused = !paused;
     else if (paused) { if (k === ' ' || k === 'enter') paused = false; }
     else if (!repeat) {
       const map = { arrowleft: 'left', a: 'left', arrowright: 'right', d: 'right', arrowup: 'up', w: 'up', arrowdown: 'down', s: 'down', ' ': 'down', enter: 'down' };
@@ -732,6 +894,12 @@ function tryStart() {
 }
 function tapMenu(pt) {
   if (state === 'title') {
+    if (missionsOpen) {
+      for (let i = 0; i < 3; i++) if (inRect(pt, B.mrow[i])) { const m = MISSIONS.find(x => x.id === daily.ids[i]); if (m && m.g) setGame(GAMES.findIndex(G => G.k === m.g)); missionsOpen = false; sfx.tap(); return; }
+      if (inRect(pt, B.mgo) || !inRect(pt, B.mpanel)) { missionsOpen = false; sfx.tap(); }
+      return;
+    }
+    if (inRect(pt, B.daily)) { missionsOpen = true; sfx.tap(); return; }
     if (!greeted) { greeted = true; sayWhenReady(xmas ? 'x_hi' : dailyBonus ? 'hello' : 'hi'); if (inRect(pt, B.redi)) { redi.wiggle = 40; redi.squash = 0.3; setMood('happy', 90); return; } }
     if (inRect(pt, B.lang)) return toggleLang();
     if (inRect(pt, B.snd)) return toggleSound();
@@ -763,6 +931,7 @@ function equipView() {
 function buySkin() {
   const s = SKINS[skinView];
   if (owned.has(s.k)) { equipView(); return; }
+  if (s.streak) { sfx.miss(); toast(L('Keep a 7-day streak to unlock', 'كمّل ٧ أيام ورا بعض عشان تفتحه'), '🔥', L('Finish all 3 daily missions each day', 'خلّص المهام التلاتة كل يوم')); return; }
   if (keysTotal >= s.cost) {
     addKeys(-s.cost); owned.add(s.k); store.set('kst-owned', [...owned].join(',')); skinIdx = skinView; store.set('kst-skin', s.k);
     sfx.record(); setMood('party', 100); say('skinNew', true);
@@ -780,6 +949,7 @@ function update() {
   if (pendingSay) { const clip = clipPath(pendingSay.key, lang); if ((clip && voiceBuf[lang][clip]) || frames > pendingSay.until || !location.protocol.startsWith('http')) { say(pendingSay.key, true); pendingSay = null; } }
   if (frames % 15 === 0) applyMusic();
   if (pressAt && pressAt.t > 0) pressAt.t--;
+  if (toasts[0] && --toasts[0].t <= 0) toasts.shift();
   if (xmas) for (const f of snow) { f.y += f.v; f.x += Math.sin(frames * 0.02 + f.s) * 0.4; if (f.y > H + 5) { f.y = -5; f.x = Math.random() * W; } }
   updateRedi();
   for (const p of parts) { p.x += p.vx; p.y += p.vy; p.vy += p.type === 'dust' ? -0.02 : p.type === 'heart' ? 0.02 : 0.18; p.vx *= 0.98; p.rot += 0.2; p.life++; }
@@ -949,7 +1119,11 @@ function santaHat() {
   ctx.restore();
 }
 function drawSkin(k) {
-  if (k === 'hardhat') {
+  if (k === 'streak') {   // 7-day streak reward: golden halo and star
+    ctx.save(); ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 8; ctx.shadowColor = '#ffd166'; ctx.shadowBlur = 16;
+    ctx.beginPath(); ctx.ellipse(120, 20, 48, 12, 0, 0, 7); ctx.stroke(); ctx.restore();
+    ctx.fillStyle = '#ffd166'; star(180, 170, 16, 5); ctx.fillStyle = '#fff6d8'; star(180, 170, 7, 5);
+  } else if (k === 'hardhat') {
     ctx.fillStyle = '#e8a90c'; ctx.beginPath(); ctx.arc(120, 66, 40, Math.PI, 0); ctx.fill();
     ctx.fillStyle = '#ffc83d'; ctx.beginPath(); ctx.arc(120, 62, 38, Math.PI, 0); ctx.fill();
     ctx.fillStyle = '#e8a90c'; roundRect(64, 58, 112, 12, 6); ctx.fill(); ctx.fillStyle = '#ffd96b'; ctx.fillRect(114, 26, 12, 34);
@@ -1326,6 +1500,18 @@ function bigBtn(b, label, c1, c2, opts = {}) {
   txt(label, cx, cy + 1, opts.size || 26, '#fff', 'center', false, 700); noShadow();
   ctx.restore();
 }
+// Sunset-gradient share button (Instagram colours).
+function igBtn(b, label, size = 17) {
+  const p = pressK(b), cx = b.x + b.w / 2, cy = b.y + b.h / 2, r = b.h / 2;
+  ctx.save(); ctx.translate(cx, cy + p * 2); ctx.scale(1 - p * 0.05, 1 - p * 0.05); ctx.translate(-cx, -cy);
+  softShadow(16, 6, 0.3);
+  const g = ctx.createLinearGradient(b.x, b.y + b.h, b.x + b.w, b.y);
+  g.addColorStop(0, '#feda75'); g.addColorStop(0.25, '#fa7e1e'); g.addColorStop(0.5, '#d62976'); g.addColorStop(0.75, '#962fbf'); g.addColorStop(1, '#4f5bd5');
+  ctx.fillStyle = g; roundRect(b.x, b.y, b.w, b.h, r); ctx.fill(); noShadow();
+  ctx.fillStyle = 'rgba(255,255,255,.18)'; roundRect(b.x + 8, b.y + 3, b.w - 16, b.h * 0.42, r); ctx.fill();
+  txt(label, cx, cy + 1, size, '#fff', 'center', false, 700);
+  ctx.restore();
+}
 function heart(x, y, s, full) {
   ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
   ctx.beginPath(); ctx.moveTo(0, 6); ctx.bezierCurveTo(-14, -4, -8, -16, 0, -8); ctx.bezierCurveTo(8, -16, 14, -4, 0, 6);
@@ -1365,6 +1551,7 @@ function drawHUD() {
   for (let i = 0; i < nH; i++) heart(W - 142 + i * sp, top + 22, hs, i < hearts);
   txt(`🔑 ${keysTotal}`, W - 24, top + 48, 14, '#6cf08a', 'right', false, 800);
   glassBtn(B.pause, '❚❚', { size: 16 });
+  glassBtn(B.cam, '📸', { size: 18 });
   let py = top + 74;
   if (combo >= 2) { const s = 1 + Math.sin(frames * 0.3) * 0.05; ctx.save(); ctx.translate(W / 2, py + 10); ctx.scale(s, s); txt(`🔥 ${L('COMBO', 'كومبو')} ×${combo}`, 0, 0, 20, '#ffd166', 'center', true); ctx.restore(); py += 26; }
   if (mode === 'furnish' && combo >= 8) txt(L('🔥 FEVER ×2', '🔥 حماس ×٢'), W / 2, py + 10, 17, '#ff8a3d', 'center', true, 700);
@@ -1533,10 +1720,46 @@ function drawTitle() {
   }
   bigBtn(B.play, unl ? L('PLAY', 'يلا نلعب') + '  ▶' : '🔒', RED_A, RED, { pulse: unl, alpha: unl ? 1 : 0.6, size: 30 });
   const s = SKINS[skinView], own = owned.has(s.k), eq = skinView === skinIdx;
-  glassBtn(B.skin, own ? `👕 ${L(s.en, s.ar)}${eq ? '  ✓' : ''}` : `👕 ${L(s.en, s.ar)} · 🔑 ${s.cost}`, { size: 16, active: eq, color: own ? null : (keysTotal >= s.cost ? '#6cf08a' : 'rgba(255,255,255,.7)') });
+  glassBtn(B.skin, own ? `👕 ${L(s.en, s.ar)}${eq ? '  ✓' : ''}` : s.streak ? `⭐ ${L(s.en, s.ar)} · 🔥 7` : `👕 ${L(s.en, s.ar)} · 🔑 ${s.cost}`, { size: 16, active: eq, color: own ? null : (keysTotal >= s.cost ? '#6cf08a' : 'rgba(255,255,255,.7)') });
   glassBtn(B.sprev, '‹', { size: 26 }); glassBtn(B.snext, '›', { size: 26 });
-  txt(T('← → game  ·  Space play  ·  X Christmas  ·  L language', 'Tap ‹ › to pick a game'), W / 2, H - safeBottom - 22, 13, 'rgba(255,255,255,.85)', 'center', false, 500);
+  txt(T('← → game  ·  Space play  ·  D missions  ·  X Christmas', 'Tap ‹ › to pick a game'), W / 2, H - safeBottom - 22, 13, 'rgba(255,255,255,.85)', 'center', false, 500);
   if (bubble) drawBubble(W / 2 - 70 * B.rs + 36, B.rb - 120 * B.rs, 'left');
+  const md = missionsDone();
+  glassBtn(B.daily, `📅 ${md}/3  🔥 ${streakNow()}`, { size: 14, active: md === 3 });
+  if (md < 3) { ctx.fillStyle = RED_A; ctx.beginPath(); ctx.arc(B.daily.x + B.daily.w - 6, B.daily.y + 6, 5 + Math.sin(frames * 0.15), 0, 7); ctx.fill(); }
+}
+function drawMissions() {
+  ctx.fillStyle = 'rgba(10,10,14,.62)'; ctx.fillRect(0, 0, W, H);
+  const p = B.mpanel;
+  softShadow(30, 12, 0.35); ctx.fillStyle = '#fff'; roundRect(p.x, p.y, p.w, p.h, 30); ctx.fill(); noShadow();
+  txt(L('📅 Daily missions', '📅 مهام النهارده'), W / 2, p.y + 38, 24, CHAR, 'center', false, 700);
+  txt(L(`New missions every day · +${MISSION_KEYS} 🔑 each`, `مهام جديدة كل يوم · +${MISSION_KEYS} 🔑 لكل واحدة`), W / 2, p.y + 66, 14, '#80808a', 'center', false, 500);
+  daily.ids.forEach((id, i) => {
+    const m = MISSIONS.find(x => x.id === id), r = B.mrow[i], done = !!daily.done[id], pr = daily.prog[id] || 0, G = GAMES.find(g => g.k === m.g);
+    const pk = pressK(r); ctx.save(); ctx.translate(W / 2, r.y + r.h / 2); ctx.scale(1 - pk * 0.03, 1 - pk * 0.03); ctx.translate(-W / 2, -(r.y + r.h / 2));
+    ctx.fillStyle = done ? '#eafaf0' : '#f4f4f6'; roundRect(r.x, r.y, r.w, r.h, 20); ctx.fill();
+    ctx.fillStyle = done ? '#2fb36b' : RED; roundRect(r.x + 12, r.y + 14, 56, 56, 16); ctx.fill();
+    txt(done ? '✓' : G ? G.icon : '🔑', r.x + 40, r.y + 43, done ? 30 : 28, '#fff', 'center', false, 700);
+    const tw = r.w - 82 - 76, lines = wrap(L(m.en, m.ar), tw, 15);
+    lines.slice(0, 2).forEach((l, j) => txt(l, r.x + 82, r.y + (lines.length > 1 ? 20 : 28) + j * 19, 15, CHAR, 'left', false, 600));
+    const bx = r.x + 82, by = r.y + 60, bw = tw;
+    ctx.fillStyle = 'rgba(0,0,0,.08)'; roundRect(bx, by, bw, 10, 5); ctx.fill();
+    ctx.fillStyle = done ? '#2fb36b' : RED_A; roundRect(bx, by, Math.max(10, bw * pr / m.n), 10, 5); ctx.fill();
+    txt(done ? L('Done!', 'خلصت!') : `+${MISSION_KEYS} 🔑`, r.x + r.w - 40, r.y + 28, 14, done ? '#1d8a4f' : '#9a6a00', 'center', false, 700);
+    txt(`${pr}/${m.n}`, r.x + r.w - 40, r.y + 64, 13, '#80808a', 'center', false, 600);
+    ctx.restore();
+  });
+  // streak
+  const sy = p.y + 88 + 3 * 94 + 4, n = streakNow(), filled = n > 0 ? ((n - 1) % 7) + 1 : 0;
+  txt(L(`🔥 Streak: ${n} day${n === 1 ? '' : 's'}`, `🔥 الاستمرار: ${n} يوم`), p.x + 24, sy + 14, 17, CHAR, 'left', false, 700);
+  txt(L('Finish all 3 every day', 'خلّص التلاتة كل يوم'), p.x + p.w - 24, sy + 14, 13, '#80808a', 'right', false, 500);
+  for (let i = 0; i < 7; i++) {
+    const x = p.x + 40 + i * ((p.w - 80) / 6), y = sy + 48, on = i < filled;
+    ctx.fillStyle = on ? '#ff7a1a' : '#ececf0'; ctx.beginPath(); ctx.arc(x, y, 17, 0, 7); ctx.fill();
+    txt(i === 6 ? '⭐' : on ? '🔥' : String(i + 1), x, y + 1, i === 6 || on ? 16 : 13, on ? '#fff' : '#9a9aa2', 'center', false, 700);
+  }
+  txt(L('Day 7 unlocks the Streak Star look ⭐', 'اليوم السابع يفتح لوك نجمة الاستمرار ⭐'), W / 2, sy + 84, 13, '#9a6a00', 'center', false, 600);
+  bigBtn(B.mgo, L("Let's play!", 'يلا نلعب!'), RED_A, RED, { size: 22 });
 }
 function drawOver() {
   ctx.fillStyle = 'rgba(10,10,14,.6)'; ctx.fillRect(0, 0, W, H);
@@ -1555,11 +1778,14 @@ function drawOver() {
     ? [[`${fz.apt - (fz.done < fz.need ? 1 : 0)}`, L('apartments', 'شقق')], [`${maxCombo}`, L('best combo', 'أعلى كومبو')], [`+${keysRun} 🔑`, L('keys', 'مفاتيح')], [`${best}`, L('best', 'الأفضل')]]
     : [[`EGP ${value.toFixed(1)}M`, L('value', 'القيمة')], [`${perfects}`, L('perfects', 'مظبوط')], [`+${keysRun} 🔑`, L('keys', 'مفاتيح')], [`${best}`, L('best', 'الأفضل')]];
   stats.forEach(([v, l], i) => { const x = p.x + 30 + i * ((p.w - 60) / 4) + (p.w - 60) / 8; txt(v, x, p.y + 172, 15, CHAR, 'center', false, 900); txt(l, x, p.y + 193, 13, '#80808a', 'center', false, 500); });
+  const md = missionsDone(); ctx.fillStyle = md === 3 ? '#eafaf0' : '#f5f5f7'; roundRect(W / 2 - 120, p.y + 205, 240, 24, 12); ctx.fill();
+  txt(`📅 ${L('Daily missions', 'مهام النهارده')} ${md}/3   🔥 ${streakNow()}`, W / 2, p.y + 217.5, 13, md === 3 ? '#1d8a4f' : '#555', 'center', false, 600);
   ctx.restore();
   if (overTimer > 20) {
     bigBtn(B.again, L('↻  PLAY AGAIN', '↻  العب تاني'), RED_A, RED, { pulse: true, alpha: overTimer > 40 ? 1 : 0.5 });
-    ctx.fillStyle = 'rgba(23,23,25,.08)'; roundRect(B.change.x, B.change.y, B.change.w, B.change.h, 16); ctx.fill();
-    txt(L('Other games', 'ألعاب تانية'), W / 2, B.change.y + B.change.h / 2, 16, CHAR, 'center', false, 800);
+    ctx.fillStyle = 'rgba(23,23,25,.08)'; roundRect(B.change.x, B.change.y, B.change.w, B.change.h, 24); ctx.fill();
+    txt(L('Other games', 'ألعاب تانية'), B.change.x + B.change.w / 2, B.change.y + B.change.h / 2 + 1, 16, CHAR, 'center', false, 600);
+    igBtn(B.share, L('📸  Share', '📸  شارك'));
   }
   if (bubble) drawBubble(W / 2 + 50, p.y - 70);
 }
@@ -1569,19 +1795,26 @@ function drawSnow() {
   for (const f of snow) { if (f.y > H) continue; ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, 7); ctx.fill(); }
 }
 function draw() {
-  if (state === 'title') { drawTitle(); drawSnow(); return; }
+  if (state === 'title') { drawTitle(); drawSnow(); if (missionsOpen) drawMissions(); drawToast(); return; }
   if (mode === 'furnish') { drawFurnish(); drawSnow(); }
   else { drawWorld(); drawSnow(); }
   drawHUD();
+  // Photo of this moment for the share card (taken before any menu covers it).
+  if (paused && state === 'play' && !pauseShot) { pauseShot = snapCanvas(); buildCard(pauseShot, false); }
+  if (!paused && state === 'play' && pauseShot) { pauseShot = null; shareFile = null; }
+  if (state === 'over' && !overShot) { overShot = snapCanvas(); buildCard(overShot, true); }
   if (paused) {
-    ctx.fillStyle = 'rgba(10,10,14,.65)'; ctx.fillRect(0, 0, W, H);
-    txt(L('PAUSED', 'استراحة'), W / 2, H / 2 - 100, 40, '#fff', 'center', true);
+    ctx.fillStyle = 'rgba(10,10,14,.7)'; ctx.fillRect(0, 0, W, H);
+    txt(L('PAUSED', 'استراحة'), W / 2, H / 2 - 150, 40, '#fff', 'center', false, 700);
     bigBtn(B.resume, L('▶  RESUME', '▶  كمّل'), RED_A, RED);
+    igBtn(B.pshare, TOUCH ? L('📸  Share to Instagram', '📸  شارك على انستجرام') : L('📸  Save for Instagram  (C)', '📸  احفظ لانستجرام  (C)'));
     glassBtn(B.psnd, L('Sound ', 'الصوت ') + (soundOn ? L('on', 'شغال') : L('off', 'مقفول')), { size: 16, active: soundOn });
     glassBtn(B.pmus, L('Music ', 'الموسيقى ') + (musicOn ? L('on', 'شغالة') : L('off', 'مقفولة')), { size: 16, active: musicOn });
+    if (TOUCH) glassBtn(B.pvib, L('Vibration ', 'الاهتزاز ') + (hapticOn ? L('on', 'شغال') : L('off', 'مقفول')), { size: 16, active: hapticOn });
     glassBtn(B.quit, L('Quit to menu', 'القائمة الرئيسية'), { size: 16 });
   }
   if (state === 'over') drawOver();
+  drawToast();
 }
 
 refit();
