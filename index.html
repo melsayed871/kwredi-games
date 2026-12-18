@@ -1,0 +1,1099 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- KWREDi Sky Tower: a one-tap tower stacking game starring KWREDi, the KW RED AI character. -->
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Sky Tower">
+<meta name="theme-color" content="#171719">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>KWREDi Sky Tower</title>
+<meta name="claude:search" content="A one-tap tower stacking arcade game starring KWREDi, a red house-shaped mascot. Tap to drop each apartment floor from the crane, chain perfect drops for combos, collect power-ups and climb past landmarks. Bright city skyline art with English and Arabic voice lines, districts to unlock and skins to buy with keys.">
+<style>
+  html, body { margin: 0; height: 100%; background: #171719; overflow: hidden; }
+  body { display: flex; align-items: center; justify-content: center; font-family: -apple-system, system-ui, sans-serif;
+         touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+         background: radial-gradient(circle at 50% 30%, #3a0a10, #171719 70%); }
+  canvas { display: block; max-width: 100vw; max-height: 100vh; aspect-ratio: 480 / 640; border-radius: 18px;
+           box-shadow: 0 20px 60px rgba(0,0,0,.6), 0 0 0 1px rgba(255,255,255,.06); cursor: pointer; }
+  body.touch canvas { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; height: 100dvh; max-height: none; aspect-ratio: auto; border-radius: 0; box-shadow: none; }
+  #safeProbe { position: fixed; left: 0; top: 0; width: 0; visibility: hidden; pointer-events: none;
+               padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+</style>
+</head>
+<body>
+<canvas id="c" width="480" height="640" aria-label="KWREDi Sky Tower game"></canvas>
+<div id="safeProbe"></div>
+<script>
+'use strict';
+// ===================== PLATFORM LAYER =====================
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+const W = 480; let H = 640;
+const TOUCH = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+if (TOUCH) document.body.classList.add('touch');
+const T = (keyboardText, touchText) => TOUCH ? touchText : keyboardText;
+
+const store = window.nativeStore || {
+  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
+};
+
+let safeTop = 0, safeBottom = 0, DPR = 1;
+function fitScreen() {
+  DPR = Math.min(window.devicePixelRatio || 1, 3);
+  if (TOUCH) {
+    const r = cv.getBoundingClientRect();
+    H = Math.round(Math.max(640, Math.min(1200, W * r.height / r.width)));
+    const probe = getComputedStyle(document.getElementById('safeProbe'));
+    const k = W / r.width;
+    safeTop = Math.round(parseFloat(probe.paddingTop) * k);
+    safeBottom = Math.round(parseFloat(probe.paddingBottom) * k);
+  } else H = 640;
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  if (!TOUCH) cv.style.aspectRatio = `${W} / ${H}`;
+}
+function refit() { fitScreen(); layoutButtons(); }
+addEventListener('resize', refit); addEventListener('orientationchange', refit);
+if (window.visualViewport) visualViewport.addEventListener('resize', refit);
+for (const ms of [100, 400, 1000, 2000]) setTimeout(refit, ms);
+
+// ---------- Audio: one bus for effects, one for music, one for KWREDi's voice ----------
+let actx = null, master = null, sfxBus = null, musicBus = null, voiceBus = null, noiseBuf = null;
+let soundOn = store.get('kst-sound') !== '0', musicOn = store.get('kst-music') !== '0';
+function ensureAudio() {
+  try {
+    if (navigator.audioSession) navigator.audioSession.type = 'playback';   // iPhone: play even with the silent switch on
+    if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === 'suspended') actx.resume();
+    if (!master) {
+      master = actx.createGain(); master.connect(actx.destination);
+      sfxBus = actx.createGain(); sfxBus.gain.value = 0.9; sfxBus.connect(master);
+      musicBus = actx.createGain(); musicBus.gain.value = 0; musicBus.connect(master);
+      voiceBus = actx.createGain(); voiceBus.gain.value = 1.1; voiceBus.connect(master);
+      noiseBuf = actx.createBuffer(1, actx.sampleRate * 0.2, actx.sampleRate);
+      const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      setInterval(musicTick, 40);
+    }
+    master.gain.value = soundOn ? 1 : 0;
+    loadVoices(lang);
+  } catch (e) {}
+}
+function beep(f1, f2, dur, type = 'square', vol = 0.05, delay = 0) {
+  if (!actx || !sfxBus) return;
+  try {
+    const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime + delay;
+    o.type = type; o.frequency.setValueAtTime(f1, t); o.frequency.exponentialRampToValueAtTime(Math.max(f2, 1), t + dur);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(sfxBus); o.start(t); o.stop(t + dur + 0.02);
+  } catch (e) {}
+}
+function noise(dur, vol, freq = 6000, delay = 0, bus = sfxBus) {
+  if (!actx || !bus) return;
+  try {
+    const s = actx.createBufferSource(), f = actx.createBiquadFilter(), g = actx.createGain(), t = actx.currentTime + delay;
+    s.buffer = noiseBuf; f.type = 'highpass'; f.frequency.value = freq;
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f).connect(g).connect(bus); s.start(t); s.stop(t + dur);
+  } catch (e) {}
+}
+
+// Keyboard
+addEventListener('keydown', e => {
+  if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown',' '].includes(e.key)) e.preventDefault();
+  ensureAudio(); press(e.key.toLowerCase(), e.repeat);
+});
+function toGame(e) { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) * W / r.width, y: (e.clientY - r.top) * H / r.height }; }
+let pointer = { x: W / 2, y: H / 2 };
+document.addEventListener('pointerdown', e => {
+  e.preventDefault(); ensureAudio();
+  const pt = toGame(e); pointer = pt; idleT = 0;
+  if (state === 'play') tapPlay(pt); else tapMenu(pt);
+}, { capture: true, passive: false });
+document.addEventListener('pointermove', e => { pointer = toGame(e); }, { passive: true });
+document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') paused = true; });
+
+let acc = 0, last = performance.now();
+function loop(now) {
+  requestAnimationFrame(loop);
+  acc += Math.min(now - last, 250); last = now;
+  while (acc >= 1000 / 60) { update(); acc -= 1000 / 60; }
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  draw();
+}
+function roundRect(x, y, w, h, r) { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); }
+function inRect(p, b) { return p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h; }
+
+// ===================== GAME =====================
+const FONT = '"SF Pro Rounded", ui-rounded, -apple-system, system-ui, "Segoe UI", "Geeza Pro", sans-serif';
+const RED = '#B40101', RED_A = '#FF3045', RED_D = '#780010', CHAR = '#171719';
+const FH = 46, M_PER_FLOOR = 3.5, TOL = 6, HANG = 118;
+
+const DISTRICTS = [
+  { k: 'cairo',   en: 'New Cairo',    ar: 'القاهرة الجديدة', speed: 2.5, maxW: 210, price: 2.5, unlock: 0,
+    facade: ['#f1e4ca', '#e8d7b6'], glass: '#7fb3d8', slab: '#b79f78', accent: RED, ground: '#d8c08e', street: '#55524f' },
+  { k: 'zayed',   en: 'Sheikh Zayed', ar: 'الشيخ زايد', speed: 3.0, maxW: 200, price: 3.2, unlock: 15,
+    facade: ['#f7f6f2', '#ebe9e2'], glass: '#86cbc4', slab: '#a77b55', accent: '#a77b55', ground: '#cdb98a', street: '#4f4d4b' },
+  { k: 'capital', en: 'New Capital',  ar: 'العاصمة الإدارية', speed: 3.5, maxW: 190, price: 4.0, unlock: 30,
+    facade: ['#3f73ae', '#386aa2'], glass: '#a8d6ff', slab: '#d2dae4', accent: '#ffd166', ground: '#c3b083', street: '#474747', glassy: true },
+  { k: 'coast',   en: 'North Coast',  ar: 'الساحل الشمالي', speed: 4.0, maxW: 180, price: 5.5, unlock: 45,
+    facade: ['#ffffff', '#f2f6f7'], glass: '#46cfd8', slab: '#e07a4f', accent: '#22bcc4', ground: '#f0dcaa', street: '#e3c98f', sea: true },
+];
+const LANDMARKS = [
+  { m: 139, en: 'Great Pyramid',  ar: 'الهرم الأكبر', icon: '🔺' },
+  { m: 187, en: 'Cairo Tower',    ar: 'برج القاهرة', icon: '🗼' },
+  { m: 394, en: 'Iconic Tower',   ar: 'البرج الأيقوني', icon: '🏙️' },
+  { m: 828, en: 'Burj Khalifa',   ar: 'برج خليفة', icon: '🌆' },
+].map(l => ({ ...l, f: Math.ceil(l.m / M_PER_FLOOR) }));
+const SKINS = [
+  { k: 'classic', en: 'Classic',     ar: 'كلاسيك', cost: 0 },
+  { k: 'hardhat', en: 'Hard Hat',    ar: 'الخوذة', cost: 40 },
+  { k: 'broker',  en: 'Broker',      ar: 'البروكر', cost: 90 },
+  { k: 'shades',  en: 'Beach Shades',ar: 'نضارة الساحل', cost: 160 },
+  { k: 'phones',  en: 'DJ KWREDi',   ar: 'دي جي ريدي', cost: 250 },
+  { k: 'crown',   en: 'Tycoon Crown',ar: 'تاج المليونير', cost: 400 },
+];
+const POWERS = {
+  mega: { icon: '🏢', shape: 'building', color: '#ffd166', en: 'MEGA FLOOR!', ar: 'دور ميجا!' },
+  pin:  { icon: '📍', shape: 'pin',      color: '#ff5a6e', en: 'PIN POINT ×3', ar: 'دبوس الدقة ×٣' },
+  slow: { icon: '🔍', shape: 'lens',     color: '#7fd3ff', en: 'SLOW LOOK', ar: 'نظرة بطيئة' },
+  key:  { icon: '🔑', shape: 'house',    color: '#6cf08a', en: 'NEW KEYS! +1 ❤', ar: 'مفاتيح جديدة! +١ ❤' },
+};
+// KWREDi's own recorded lines (clip key, exact text it was recorded from), per language.
+const LINES = {
+  hi:      { en: ['hi', "Hi, I'm KWREDi!"], ar: ['hi', 'أهلاً، أنا كي دبليو ريدي!'] },
+  hello:   { en: ['greeting.default', "Hi, I'm KWREDi. What are we looking for today?"], ar: ['greeting.default', 'أهلاً، أنا كي دبليو ريدي. بندوّر على إيه النهارده؟'] },
+  tickle:  { en: ['fun.0', 'Hehe, that tickles!'], ar: ['fun.0', 'هيهي، ده بيزغزغ!'] },
+  boop:    { en: ['fun.1', "Boop! Now let's find your home."], ar: ['fun.1', 'بوب! يلا نلاقي بيتك.'] },
+  curious: { en: ['fun.2', 'Small character, big curiosity.'], ar: ['fun.2', 'صغير آه، بس فضولي جدًا.'] },
+  eyes:    { en: ['fun.3', 'All eyes on your next home.'], ar: ['fun.3', 'كلّي عيون على بيتك الجاي.'] },
+  home:    { en: ['fun.4', 'Intelligence has a new home.'], ar: ['cheer', 'لقينا حاجات حلوة! يلا نشوفها.'] },
+  always:  { en: ['fun.5', 'Always curious. Always evolving. Always KWREDi.'], ar: ['fun.5', 'دايمًا بيسأل. دايمًا بيتعلّم. دايمًا جاهز.'] },
+  again:   { en: ['again', 'Back on top! Shall we keep looking?'], ar: ['again', 'رجعنا لفوق! نكمّل؟'] },
+  cheer:   { en: ['cheer', 'Found some! Take a look.'], ar: ['cheer', 'لقينا حاجات حلوة! يلا نشوفها.'] },
+  invest:  { en: ['greeting.investment', 'Ready to explore your next investment?'], ar: ['greeting.investment', 'نشوف استثمارك الجاي؟'] },
+};
+const TICKLES = ['tickle', 'boop', 'curious', 'eyes', 'always'];
+
+let lang = store.get('kst-lang') === 'ar' ? 'ar' : 'en';
+const L = (en, ar) => lang === 'ar' ? ar : en;
+let dIdx = Math.min(+(store.get('kst-district') || 0), DISTRICTS.length - 1), D = DISTRICTS[dIdx];
+let keysTotal = +(store.get('kst-keys') || 0);
+const owned = new Set((store.get('kst-owned') || 'classic').split(','));
+let skinIdx = Math.max(0, SKINS.findIndex(s => s.k === (store.get('kst-skin') || 'classic'))), skinView = skinIdx;
+const bestOf = k => +(store.get('kst-best-' + k) || 0);
+const bestAll = () => Math.max(...DISTRICTS.map(d => bestOf(d.k)));
+const isUnlocked = d => bestAll() >= d.unlock;
+function addKeys(n) { keysTotal += n; store.set('kst-keys', keysTotal); }
+
+// Daily bonus keys
+const today = new Date().toISOString().slice(0, 10);
+let dailyBonus = 0;
+if (store.get('kst-day') !== today) { dailyBonus = store.get('kst-day') ? 15 : 25; store.set('kst-day', today); addKeys(dailyBonus); }
+
+// ---------- KWREDi's voice ----------
+const voiceBuf = { en: {}, ar: {} }, voiceLoading = { en: {}, ar: {} };
+function loadVoices(lg) {
+  if (!actx || !location.protocol.startsWith('http')) return;
+  const clips = new Set(Object.values(LINES).map(l => l[lg][0]));
+  for (const c of clips) {
+    if (voiceBuf[lg][c] || voiceLoading[lg][c]) continue;
+    voiceLoading[lg][c] = true;
+    fetch(`voice/${lg}/${c}.mp3`).then(r => r.arrayBuffer())
+      .then(b => new Promise((ok, no) => actx.decodeAudioData(b, ok, no)))
+      .then(buf => { voiceBuf[lg][c] = buf; }).catch(() => { voiceLoading[lg][c] = false; });
+  }
+}
+let curVoice = null, duckUntil = 0;
+function playClip(clip) {
+  const buf = voiceBuf[lang][clip];
+  if (!buf || !actx || !soundOn) return 0;
+  try { if (curVoice) curVoice.stop(); } catch (e) {}
+  const s = actx.createBufferSource(); s.buffer = buf; s.connect(voiceBus); s.start(); curVoice = s;
+  duckUntil = actx.currentTime + buf.duration + 0.2;
+  musicBus.gain.cancelScheduledValues(actx.currentTime);
+  musicBus.gain.setTargetAtTime(musicTarget() * 0.25, actx.currentTime, 0.05);
+  lastMusic = -1;
+  return buf.duration;
+}
+// Gibberish "robot chirp" voice for lines KWREDi has no recording of.
+function babble(n = 6, pitch = 1) {
+  if (!actx || !voiceBus || !soundOn) return;
+  let t = actx.currentTime + 0.01;
+  for (let i = 0; i < n; i++) {
+    const f = (430 + Math.random() * 280) * pitch, o = actx.createOscillator(), g = actx.createGain();
+    o.type = i % 2 ? 'triangle' : 'square';
+    o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * (Math.random() < .5 ? 1.3 : 0.78), t + 0.07);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.04, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.08);
+    o.connect(g).connect(voiceBus); o.start(t); o.stop(t + 0.09);
+    t += 0.08 + Math.random() * 0.035;
+  }
+}
+let bubble = null, voiceCD = 0, pendingSay = null;
+function say(key, force = false) {
+  const ln = typeof key === 'string' ? LINES[key] : key;
+  const v = ln[lang] || ln.en;
+  const text = Array.isArray(v) ? v[1] : v, clip = Array.isArray(v) ? v[0] : null;
+  if (!force && voiceCD > 0) { bubble = { text, t: 100, max: 100 }; return; }
+  let d = clip ? playClip(clip) : 0;
+  if (!d) { babble(Math.min(10, 3 + Math.floor(text.length / 7)), ln.pitch || 1); d = Math.min(1.6, 0.35 + text.length * 0.03); }
+  voiceCD = Math.round(d * 60) + 30;
+  const t = Math.max(110, Math.round(d * 60) + 60);
+  bubble = { text, t, max: t };
+  redi.talk = Math.round(d * 60);
+}
+// Say a recorded line as soon as its clip is decoded (or after a short wait, as chirps).
+function sayWhenReady(key) { pendingSay = { key, until: frames + 75 }; }
+
+// ---------- Music: a cheerful chiptune made on the fly ----------
+const CHORDS = [[60, 64, 67], [57, 60, 64], [53, 57, 60], [55, 59, 62]];
+const ARP = [0, 1, 2, 1, 2, 1, 0, 1];
+const MEL = [79,0,76,0,72,74,76,0, 76,0,72,0,69,71,72,0, 77,0,76,74,72,0,69,0, 74,0,71,0,74,76,79,0];
+const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
+let mStep = 0, mNext = 0, lastMusic = -1;
+function tone(t, f, d, type, vol) {
+  const o = actx.createOscillator(), g = actx.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t);
+  g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+  o.connect(g).connect(musicBus); o.start(t); o.stop(t + d + 0.02);
+}
+function musicTick() {
+  if (!actx || !musicBus || actx.state !== 'running') return;
+  if (mNext < actx.currentTime) mNext = actx.currentTime + 0.05;
+  const s16 = 60 / (state === 'play' ? 126 + Math.min(combo, 10) * 2 : 108) / 4;
+  while (mNext < actx.currentTime + 0.25) {
+    const bar = Math.floor(mStep / 16) % 4, st = mStep % 16, ch = CHORDS[bar];
+    if (st % 2 === 0) tone(mNext, mtof(ch[ARP[(st / 2) % 8]] + 12), s16 * 1.7, 'triangle', 0.055);
+    if (st === 0 || st === 6 || st === 8 || st === 12) tone(mNext, mtof(ch[0] - 24), s16 * 1.8, 'square', 0.03);
+    if (st === 0 || st === 8) { const o = actx.createOscillator(), g = actx.createGain(); o.frequency.setValueAtTime(150, mNext); o.frequency.exponentialRampToValueAtTime(45, mNext + 0.12); g.gain.setValueAtTime(0.16, mNext); g.gain.exponentialRampToValueAtTime(0.0001, mNext + 0.14); o.connect(g).connect(musicBus); o.start(mNext); o.stop(mNext + 0.15); }
+    if ((state === 'play' && combo >= 3 || state !== 'play') && st % 4 === 2) noise(0.04, 0.05, 7000, mNext - actx.currentTime, musicBus);
+    const phrase = Math.floor(mStep / 64) % 2;
+    if (st % 2 === 0 && (phrase === 1 || state === 'play')) { const m = MEL[(Math.floor(mStep / 2)) % 32]; if (m) tone(mNext, mtof(m), s16 * 1.5, 'square', 0.022); }
+    mNext += s16; mStep++;
+  }
+}
+const musicTarget = () => (musicOn && soundOn && !document.hidden && !paused) ? (state === 'play' ? 0.5 : 0.38) : 0;
+function applyMusic() {
+  if (!musicBus || actx.currentTime < duckUntil) return;
+  const m = musicTarget();
+  if (m !== lastMusic) { musicBus.gain.cancelScheduledValues(actx.currentTime); musicBus.gain.setTargetAtTime(m, actx.currentTime, 0.25); lastMusic = m; }
+}
+
+// ---------- Sound effects ----------
+const sfx = {
+  drop() { beep(520, 300, 0.12, 'triangle', 0.05); },
+  land(k) { beep(140, 60, 0.18, 'sine', 0.22); noise(0.08, 0.06, 1500); },
+  perfect(c) { const base = 520 * Math.pow(1.0595, Math.min(c, 14) * 2); beep(base, base * 1.5, 0.12, 'square', 0.05); beep(base * 1.5, base * 2, 0.16, 'triangle', 0.05, 0.07); },
+  chop() { noise(0.18, 0.12, 900); beep(300, 120, 0.15, 'sawtooth', 0.04); },
+  miss() { beep(500, 70, 0.7, 'sawtooth', 0.06); },
+  key() { beep(1300, 1900, 0.06, 'square', 0.03); beep(1900, 2600, 0.08, 'square', 0.03, 0.05); },
+  power() { [0, 4, 7, 12].forEach((s, i) => beep(mtof(72 + s), mtof(72 + s) * 1.01, 0.12, 'square', 0.04, i * 0.06)); },
+  tap() { beep(880, 1320, 0.05, 'triangle', 0.04); },
+  record() { [0, 4, 7, 12, 16].forEach((s, i) => beep(mtof(76 + s), mtof(76 + s), 0.18, 'triangle', 0.06, i * 0.09)); },
+  over() { [7, 4, 0, -5].forEach((s, i) => beep(mtof(67 + s), mtof(67 + s) * 0.98, 0.22, 'triangle', 0.06, i * 0.14)); },
+};
+
+// ---------- Layout ----------
+const B = {};
+function layoutButtons() {
+  const bot = H - safeBottom;
+  B.lang = { x: W - 62, y: safeTop + 14, w: 48, h: 40 };
+  B.snd = { x: W - 118, y: safeTop + 14, w: 48, h: 40 };
+  B.mus = { x: W - 174, y: safeTop + 14, w: 48, h: 40 };
+  B.play = { x: W / 2 - 120, y: bot - 188, w: 240, h: 66 };
+  B.card = { x: W / 2 - 150, y: B.play.y - 96, w: 300, h: 80 };
+  B.dprev = { x: B.card.x - 46, y: B.card.y + 14, w: 44, h: 52 };
+  B.dnext = { x: B.card.x + B.card.w + 2, y: B.card.y + 14, w: 44, h: 52 };
+  B.skin = { x: W / 2 - 110, y: bot - 100, w: 220, h: 46 };
+  B.sprev = { x: B.skin.x - 50, y: B.skin.y, w: 44, h: 46 };
+  B.snext = { x: B.skin.x + B.skin.w + 6, y: B.skin.y, w: 44, h: 46 };
+  const rTop = safeTop + 200, rAvail = B.card.y - 20 - rTop;
+  B.rs = Math.max(0.6, Math.min(1.2, rAvail / 195));
+  B.rb = rTop + rAvail / 2 + 80 * B.rs;                       // KWREDi's feet on the title screen
+  B.redi = { x: W / 2 - 100 * B.rs, y: B.rb - 175 * B.rs, w: 200 * B.rs, h: 185 * B.rs };
+  B.pause = { x: W / 2 - 24, y: safeTop + 10, w: 48, h: 40 };
+  B.resume = { x: W / 2 - 120, y: H / 2 - 40, w: 240, h: 62 };
+  B.psnd = { x: W / 2 - 120, y: H / 2 + 40, w: 114, h: 48 };
+  B.pmus = { x: W / 2 + 6, y: H / 2 + 40, w: 114, h: 48 };
+  B.quit = { x: W / 2 - 120, y: H / 2 + 104, w: 240, h: 48 };
+  const py = Math.max(safeTop + 70, H / 2 - 220);
+  B.panel = { x: 30, y: py, w: W - 60, h: 380 };
+  B.again = { x: W / 2 - 125, y: py + 232, w: 250, h: 66 };
+  B.change = { x: W / 2 - 105, y: py + 314, w: 210, h: 46 };
+}
+
+// ---------- State ----------
+let state = 'title', paused = false, frames = 0, overTimer = 0, idleT = 0;
+let floors, cur, hearts, combo, maxCombo, perfects, value, keysRun, debris = [], parts = [], pops = [];
+let camY = 0, shake = 0, flash = 0, pinLeft = 0, slowLeft = 0, nextPowerAt = 0, lmIdx = 0, best = 0, recordSaid = false, nearSaid = false, overDelay = 0, newRecord = false, banner = null;
+const redi = { x: W / 2, y: 0, mode: 'ride', vx: 0, vy: 0, mood: 'idle', moodT: 0, squash: 0, sqv: 0, tilt: 0, shape: 'core', shapeT: 0, blinkT: 90, blink: 0, talk: 0, hop: null, wiggle: 0, sleep: false, lookX: 0, lookY: 0 };
+let tickleN = 0, greeted = false;
+
+const count = () => floors ? floors.length - 1 : 0;
+const groundSY = () => -camY;           // screen y of the ground line
+function camTargetFor(n) { return Math.min(-(H - safeBottom - 120), -n * FH - H * 0.6); }
+
+function setDistrict(i) { dIdx = (i + DISTRICTS.length) % DISTRICTS.length; D = DISTRICTS[dIdx]; store.set('kst-district', dIdx); }
+function start() {
+  if (!isUnlocked(D)) return;
+  floors = [{ x: W / 2 - D.maxW / 2, w: D.maxW, lobby: true, bounce: 0 }];
+  hearts = 3; combo = 0; maxCombo = 0; perfects = 0; value = 0; keysRun = 0;
+  debris = []; parts = []; pops = []; shake = 0; flash = 0; pinLeft = 0; slowLeft = 0;
+  nextPowerAt = 5 + Math.floor(Math.random() * 3); lmIdx = 0; recordSaid = false; nearSaid = false; overDelay = 0; newRecord = false; banner = null;
+  best = bestOf(D.k); paused = false; frames = 0; overTimer = 0; tickleN = 0;
+  camY = camTargetFor(1);
+  Object.assign(redi, { mode: 'ride', mood: 'happy', moodT: 50, squash: 0, sqv: 0, tilt: 0, shape: 'core', shapeT: 0, talk: 0, hop: null, wiggle: 0, sleep: false });
+  spawn(true);
+  redi.x = cur.x + cur.w / 2; redi.y = cur.y;
+  state = 'play'; bubble = null;
+  say(Math.random() < 0.5 ? 'invest' : 'boop', true);
+}
+function spawn(first) {
+  const top = floors[floors.length - 1], n = floors.length;
+  const side = n % 2 ? -1 : 1;
+  let power = null;
+  if (n >= nextPowerAt) {
+    const opts = ['mega', 'pin', 'slow']; if (hearts < 5) opts.push('key', 'key');
+    if (top.w > D.maxW * 0.8) opts.splice(opts.indexOf('mega'), 1);
+    power = opts[Math.floor(Math.random() * opts.length)];
+    nextPowerAt = n + 6 + Math.floor(Math.random() * 4);
+  }
+  const w = top.w, c = first ? W / 2 + 150 : W / 2 + side * 165;
+  cur = { x: c - w / 2, w, y: -n * FH - HANG - FH, vy: 0, dir: first ? -1 : -side, state: 'swing', wait: first ? 30 : 16, power, pop: 0, n };
+}
+function speed() {
+  const n = floors.length;
+  return D.speed * (1 + Math.min(n, 90) * 0.011) * (slowLeft > 0 ? 0.5 : 1);
+}
+function drop() {
+  if (!cur || cur.state !== 'swing' || cur.wait > 0 || redi.mode !== 'ride') return;
+  cur.state = 'fall'; cur.vy = 3; sfx.drop();
+  redi.squash = -0.2;
+}
+function tapPlay(pt) {
+  if (paused) {
+    if (inRect(pt, B.resume)) { paused = false; sfx.tap(); }
+    else if (inRect(pt, B.psnd)) toggleSound();
+    else if (inRect(pt, B.pmus)) toggleMusic();
+    else if (inRect(pt, B.quit)) { paused = false; state = 'title'; }
+    return;
+  }
+  if (inRect(pt, { x: B.pause.x - 6, y: B.pause.y - 6, w: B.pause.w + 12, h: B.pause.h + 12 })) { paused = true; return; }
+  drop();
+}
+function land() {
+  const top = floors[floors.length - 1], n = floors.length;
+  const L0 = Math.max(cur.x, top.x), R0 = Math.min(cur.x + cur.w, top.x + top.w), ov = R0 - L0;
+  let perfect = Math.abs(cur.x - top.x) <= TOL;
+  if (!perfect && pinLeft > 0 && ov >= cur.w * 0.3) { perfect = true; pinLeft--; addPop(cur.x + cur.w / 2, cur.y - 30, '📍', '#ff5a6e', 26); }
+  const sy = -(n + 1) * FH;
+  if (ov <= 0) { miss(); return; }
+  let f;
+  if (perfect) {
+    combo++; perfects++; maxCombo = Math.max(maxCombo, combo);
+    let w = top.w;
+    if (combo >= 3) w = Math.min(D.maxW, w + 10);
+    const cx = top.x + top.w / 2;
+    f = { x: clampX(cx - w / 2, w), w, bounce: 1, grew: combo >= 3 };
+    sfx.perfect(combo); flash = 10;
+    for (let i = 0; i < 26; i++) spark(f.x + Math.random() * f.w, sy + FH, ['#ffd166', '#fff', RED_A, '#7fd3ff'][i % 4], 'confetti');
+    addPop(f.x + f.w / 2, sy - 10, combo > 1 ? `${L('PERFECT', 'مظبوط')} ×${combo}` : L('PERFECT!', 'مظبوط!'), '#ffd166', 28);
+    setMood(combo >= 3 ? 'party' : 'happy', 70); redi.squash = 0.3;
+    if (combo === 3) say({ en: 'Perfect streak! Watch it grow!', ar: 'سلسلة مظبوطة! شوف الدور بيكبر!' });
+    else if (combo === 5) say('eyes');
+    else if (combo === 8) say('curious');
+    else if (combo === 12) say('always');
+    else if (combo > 1 && Math.random() < 0.25) say({ en: ['Yes!', 'Nailed it!', 'So clean!', 'Wow!'][combo % 4], ar: ['أيوه!', 'جامد!', 'نضيف!', 'واو!'][combo % 4] });
+  } else {
+    combo = 0;
+    f = { x: L0, w: ov, bounce: 1 };
+    const cutL = cur.x < top.x, piece = cutL ? { x: cur.x, w: top.x - cur.x } : { x: R0, w: cur.x + cur.w - R0 };
+    debris.push({ x: piece.x, y: sy, w: piece.w, vx: cutL ? -1.5 : 1.5, vy: 0, rot: 0, vr: (cutL ? -1 : 1) * 0.04, n });
+    sfx.chop(); shake = 6;
+    const lost = 1 - ov / cur.w;
+    if (lost > 0.35) { setMood('scared', 70); say({ en: ['Whoa, careful!', 'Eek! Too close!', 'Hold steady!'][n % 3], ar: ['حاسب! حاسب!', 'يا ساتر! قربت!', 'ثبّت إيدك!'][n % 3] }); }
+    else setMood('focus', 30);
+    redi.squash = 0.22;
+  }
+  f.n = n; f.power = cur.power; f.y = sy;
+  floors.push(f);
+  sfx.land(); for (let i = 0; i < 10; i++) spark(f.x + Math.random() * f.w, sy + FH, 'rgba(255,255,255,.8)', 'dust');
+  // value, keys
+  const val = D.price * (f.w / D.maxW) * (perfect ? 1.25 : 1);
+  value += val;
+  const k = 1 + (perfect ? 1 : 0) + (combo >= 5 ? 1 : 0);
+  keysRun += k; addKeys(k);
+  if (perfect && combo >= 2) addPop(f.x + f.w / 2, sy + 20, `+${k} 🔑`, '#6cf08a', 18);
+  if (cur.power) usePower(cur.power, f);
+  // milestones
+  const c = count();
+  if (lmIdx < LANDMARKS.length && c >= LANDMARKS[lmIdx].f) {
+    const lm = LANDMARKS[lmIdx++];
+    banner = { text: L(`Taller than the ${lm.en}!`, `أعلى من ${lm.ar}!`), icon: lm.icon, t: 150 };
+    sfx.record(); addKeys(10); keysRun += 10; setMood('party', 120);
+    say({ en: `Taller than the ${lm.en}! Plus 10 keys!`, ar: `أعلى من ${lm.ar}! +١٠ مفاتيح!` }, true);
+  } else if (c % 10 === 0) {
+    banner = { text: L(`${c} floors · ${(c * M_PER_FLOOR).toFixed(0)} m`, `${c} دور · ${(c * M_PER_FLOOR).toFixed(0)} م`), icon: '🏗️', t: 110 };
+    say(c % 20 === 0 ? 'home' : 'cheer');
+  }
+  if (best > 0 && c > best && !recordSaid) { recordSaid = true; newRecord = true; sfx.record(); setMood('party', 140); say('always', true);
+    banner = { text: L('NEW RECORD!', 'رقم قياسي جديد!'), icon: '🏆', t: 140 };
+    for (let i = 0; i < 50; i++) spark(W / 2 + (Math.random() - .5) * 300, sy - 60 + Math.random() * 60, ['#ffd166', RED_A, '#fff', '#6cf08a'][i % 4], 'confetti'); }
+  else if (best > 6 && c === best - 3 && !nearSaid) { nearSaid = true; say({ en: 'Just 3 floors to beat your record!', ar: 'فاضل ٣ أدوار وتكسر رقمك!' }); }
+  if (slowLeft > 0) slowLeft--;
+  // KWREDi hops onto the next floor
+  const from = { x: redi.x, y: sy };
+  spawn(false);
+  redi.mode = 'hop'; redi.hop = { t: 0, from, dur: 20 };
+}
+function clampX(x, w) { return Math.max(6, Math.min(W - 6 - w, x)); }
+function miss() {
+  combo = 0; hearts--; shake = 14; sfx.miss();
+  debris.push({ x: cur.x, y: cur.y, w: cur.w, vx: cur.dir * 1.5, vy: cur.vy, rot: 0, vr: cur.dir * 0.03, n: cur.n, whole: true });
+  setMood('dizzy', 150);
+  redi.mode = 'fall'; redi.vy = cur.vy * 0.6; redi.vx = cur.dir * 1.2; redi.fallT = 34;
+  say({ en: ['Oops! Floor gone!', 'Noooo! My floor!', 'Uh-oh… down it goes!'][hearts % 3], ar: ['يا خبر! الدور وقع!', 'لاااا! الدور بتاعي!', 'أوبس… نزل خالص!'][hearts % 3] }, true);
+  if (hearts <= 0) { cur = null; overDelay = 80; return; }
+  spawn(false); cur.wait = 50;
+}
+function usePower(p, f) {
+  const P = POWERS[p]; sfx.power(); redi.shape = P.shape; redi.shapeT = 90; redi.squash = 0.35; setMood('party', 90);
+  banner = { text: L(P.en, P.ar), icon: P.icon, t: 110 };
+  for (let i = 0; i < 30; i++) spark(redi.x, redi.y - 30, P.color, 'star');
+  if (p === 'mega') { const cx = f.x + f.w / 2; f.growFrom = f.w; f.w = D.maxW; f.x = clampX(cx - D.maxW / 2, D.maxW); f.grow = 1; say({ en: 'Mega floor! Room to grow!', ar: 'دور ميجا! مساحة أكبر!' }); }
+  if (p === 'pin') { pinLeft = 3; say({ en: 'Pin point! Three perfect drops!', ar: 'دبوس الدقة! ٣ مرات مظبوط!' }); }
+  if (p === 'slow') { slowLeft = 5; say({ en: 'Let me take a closer look…', ar: 'خليني أبص كويس…' }); }
+  if (p === 'key') { hearts = Math.min(5, hearts + 1); say('cheer'); }
+}
+function gameOver() {
+  state = 'over'; overTimer = 0;
+  const c = count();
+  if (c > best) { best = c; store.set('kst-best-' + D.k, c); }
+  sfx.over(); setMood(newRecord ? 'party' : 'sad', 9999);
+  say(newRecord ? { en: 'What a tower! New record!', ar: 'إيه البرج ده! رقم قياسي!' } : 'again', true);
+}
+function setMood(m, t) { redi.mood = m; redi.moodT = t; }
+function spark(x, y, color, type) {
+  const a = Math.random() * Math.PI * 2, s = type === 'dust' ? 1 + Math.random() * 1.5 : 2 + Math.random() * 5;
+  parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - (type === 'confetti' ? 3 : 0), life: 0, max: 40 + Math.random() * 30, color, type, rot: Math.random() * 6, size: type === 'dust' ? 3 + Math.random() * 4 : 3 + Math.random() * 4 });
+}
+function addPop(x, y, text, color, size) { pops.push({ x, y, text, color, size, life: 0 }); }
+
+function toggleSound() { soundOn = !soundOn; store.set('kst-sound', soundOn ? '1' : '0'); if (master) master.gain.value = soundOn ? 1 : 0; if (soundOn) sfx.tap(); lastMusic = -1; }
+function toggleMusic() { musicOn = !musicOn; store.set('kst-music', musicOn ? '1' : '0'); lastMusic = -1; sfx.tap(); }
+function toggleLang() { lang = lang === 'en' ? 'ar' : 'en'; store.set('kst-lang', lang); document.documentElement.lang = lang; loadVoices(lang); sfx.tap(); sayWhenReady('hi'); }
+
+function press(k, repeat) {
+  idleT = 0;
+  if (state === 'title') {
+    if (k === 'enter' || k === ' ') { sfx.tap(); start(); }
+    else if (k === 'arrowleft') { setDistrict(dIdx - 1); sfx.tap(); }
+    else if (k === 'arrowright') { setDistrict(dIdx + 1); sfx.tap(); }
+    else if (k === 'l') toggleLang(); else if (k === 'm') toggleMusic(); else if (k === 's') toggleSound();
+  } else if (state === 'over') {
+    if (overTimer > 40 && (k === ' ' || k === 'enter')) { start(); say('again', true); }
+    else if (k === 'escape' || k === 'l') state = 'title';
+  } else if (state === 'play') {
+    if (k === 'p' || k === 'escape') paused = !paused;
+    else if (paused) { if (k === ' ' || k === 'enter') paused = false; }
+    else if ((k === ' ' || k === 'enter' || k === 'arrowdown' || k === 'arrowup') && !repeat) drop();
+  }
+}
+function tapMenu(pt) {
+  if (state === 'title') {
+    if (!greeted) { greeted = true; sayWhenReady(dailyBonus ? 'hello' : 'hi'); if (inRect(pt, B.redi)) { redi.wiggle = 40; redi.squash = 0.3; setMood('happy', 90); return; } }
+    if (inRect(pt, B.lang)) return toggleLang();
+    if (inRect(pt, B.snd)) return toggleSound();
+    if (inRect(pt, B.mus)) return toggleMusic();
+    if (inRect(pt, B.dprev)) { setDistrict(dIdx - 1); sfx.tap(); redi.squash = 0.2; return; }
+    if (inRect(pt, B.dnext)) { setDistrict(dIdx + 1); sfx.tap(); redi.squash = 0.2; return; }
+    if (inRect(pt, B.sprev)) { skinView = (skinView + SKINS.length - 1) % SKINS.length; equipView(); return; }
+    if (inRect(pt, B.snext)) { skinView = (skinView + 1) % SKINS.length; equipView(); return; }
+    if (inRect(pt, B.skin)) { buySkin(); return; }
+    if (inRect(pt, B.play) || inRect(pt, B.card)) {
+      if (!isUnlocked(D)) { sfx.miss(); setMood('sad', 60); say({ en: `Build ${D.unlock} floors anywhere to unlock ${D.en}!`, ar: `ابني ${D.unlock} دور عشان تفتح ${D.ar}!` }, true); return; }
+      sfx.tap(); start(); return;
+    }
+    if (inRect(pt, B.redi)) { tickle(); return; }
+  } else if (state === 'over' && overTimer > 40) {
+    if (inRect(pt, B.again)) { start(); say('again', true); }
+    else if (inRect(pt, B.change)) { state = 'title'; sfx.tap(); }
+  }
+}
+function tickle() {
+  redi.sleep = false; redi.wiggle = 40; redi.squash = 0.3; setMood('happy', 90);
+  for (let i = 0; i < 10; i++) parts.push({ x: W / 2 + (Math.random() - .5) * 80, y: B.redi.y + B.redi.h / 2, vx: (Math.random() - .5) * 3, vy: -2 - Math.random() * 3, life: 0, max: 60, color: RED_A, type: 'heart', size: 10 + Math.random() * 6, rot: 0, scr: true });
+  sfx.tap(); say(TICKLES[tickleN++ % TICKLES.length], true);
+}
+function equipView() {
+  sfx.tap(); redi.squash = 0.25;
+  if (owned.has(SKINS[skinView].k)) { skinIdx = skinView; store.set('kst-skin', SKINS[skinIdx].k); }
+}
+function buySkin() {
+  const s = SKINS[skinView];
+  if (owned.has(s.k)) { equipView(); return; }
+  if (keysTotal >= s.cost) {
+    addKeys(-s.cost); owned.add(s.k); store.set('kst-owned', [...owned].join(',')); skinIdx = skinView; store.set('kst-skin', s.k);
+    sfx.record(); setMood('party', 100); say({ en: `New look: ${s.en}! Do I look rich?`, ar: `لوك جديد: ${s.ar}! شكلي غني؟` }, true);
+    for (let i = 0; i < 30; i++) parts.push({ x: W / 2, y: B.redi.y + 80, vx: (Math.random() - .5) * 8, vy: -Math.random() * 7, life: 0, max: 60, color: ['#ffd166', RED_A, '#fff'][i % 3], type: 'confetti', size: 5, rot: 0, scr: true });
+  } else { sfx.miss(); setMood('sad', 50); say({ en: `I need ${s.cost - keysTotal} more keys for that!`, ar: `محتاج ${s.cost - keysTotal} مفتاح كمان!` }, true); }
+}
+
+// ---------- Update ----------
+function update() {
+  frames++;
+  if (voiceCD > 0) voiceCD--;
+  if (bubble && --bubble.t <= 0) bubble = null;
+  if (redi.talk > 0) redi.talk--;
+  if (pendingSay) { const ln = LINES[pendingSay.key], clip = ln[lang][0]; if (voiceBuf[lang][clip] || frames > pendingSay.until || !location.protocol.startsWith('http')) { say(pendingSay.key, true); pendingSay = null; } }
+  if (frames % 15 === 0) applyMusic();
+  updateRedi();
+  for (const p of parts) { p.x += p.vx; p.y += p.vy; p.vy += p.type === 'dust' ? -0.02 : p.type === 'heart' ? 0.02 : 0.18; p.vx *= 0.98; p.rot += 0.2; p.life++; }
+  parts = parts.filter(p => p.life < p.max);
+  if (state === 'title') { idleT++; if (idleT > 60 * 25 && !redi.sleep) { redi.sleep = true; } return; }
+  if (state === 'over') { overTimer++; return; }
+  if (state !== 'play' || paused) return;
+  if (shake > 0) shake *= 0.85; if (shake < 0.3) shake = 0;
+  if (flash > 0) flash--;
+  if (banner && --banner.t <= 0) banner = null;
+  for (const p of pops) { p.y -= 0.8; p.life++; } pops = pops.filter(p => p.life < 60);
+  for (const d of debris) { d.vy += 0.45; d.y += d.vy; d.x += d.vx; d.rot += d.vr; }
+  debris = debris.filter(d => d.y - camY < H + 300);
+  for (const f of floors) { if (f.bounce > 0) f.bounce = Math.max(0, f.bounce - 0.08); if (f.grow > 0) f.grow = Math.max(0, f.grow - 0.05); }
+  if (cur) {
+    if (cur.pop < 1) cur.pop = Math.min(1, cur.pop + 0.08);
+    if (cur.state === 'swing') {
+      if (cur.wait > 0) { if (redi.mode === 'ride') cur.wait--; }
+      else {
+        cur.x += cur.dir * speed();
+        const c = cur.x + cur.w / 2;
+        if (c > W / 2 + 175) { cur.dir = -1; cur.x = W / 2 + 175 - cur.w / 2; }
+        if (c < W / 2 - 175) { cur.dir = 1; cur.x = W / 2 - 175 - cur.w / 2; }
+      }
+    } else if (cur.state === 'fall') {
+      cur.vy += 1.1; cur.y += cur.vy;
+      const target = -(floors.length + 1) * FH;
+      if (cur.y >= target) { cur.y = target; land(); }
+    }
+  }
+  if (overDelay > 0 && --overDelay === 0) gameOver();
+  const n = floors.length;
+  camY += (camTargetFor(n) - camY) * 0.08;
+}
+function updateRedi() {
+  const r = redi;
+  r.sqv += -r.squash * 0.28; r.sqv *= 0.72; r.squash += r.sqv;
+  if (--r.blinkT <= 0) { r.blink = 9; r.blinkT = 100 + Math.random() * 200; }
+  if (r.blink > 0) r.blink--;
+  if (r.moodT > 0 && --r.moodT <= 0) r.mood = 'idle';
+  if (r.shapeT > 0 && --r.shapeT <= 0) { r.shape = 'core'; r.squash = 0.3; }
+  if (r.wiggle > 0) r.wiggle--;
+  if (state === 'title' || state === 'over') {
+    const cx = W / 2, cy = B.redi.y + 90;
+    r.lookX = Math.max(-1, Math.min(1, (pointer.x - cx) / 160)); r.lookY = Math.max(-1, Math.min(1, (pointer.y - cy) / 200));
+    return;
+  }
+  if (state !== 'play' || paused) return;
+  if (r.mode === 'ride' && cur) { r.x = cur.x + cur.w / 2; r.y = cur.y; }
+  else if (r.mode === 'hop' && cur) {
+    const h = r.hop; h.t++;
+    const k = Math.min(1, h.t / h.dur), e = k * k * (3 - 2 * k);
+    r.x = h.from.x + (cur.x + cur.w / 2 - h.from.x) * e;
+    r.y = h.from.y + (cur.y - h.from.y) * e - Math.sin(k * Math.PI) * 50;
+    r.tilt = Math.sin(k * Math.PI) * 0.4 * Math.sign(cur.x + cur.w / 2 - h.from.x);
+    if (k >= 1) { r.mode = 'ride'; r.squash = 0.25; r.tilt = 0; }
+  } else if (r.mode === 'fall') {
+    r.vy += 0.5; r.y += r.vy; r.x += r.vx; r.tilt += 0.15;
+    if (--r.fallT <= 0) r.mode = 'float';
+  } else if (r.mode === 'float') {
+    const tx = cur ? cur.x + cur.w / 2 : W / 2, ty = cur ? cur.y : r.y - 200;
+    r.x += (tx - r.x) * 0.08; r.y += (ty - r.y) * 0.08; r.tilt *= 0.9;
+    if (cur && Math.hypot(tx - r.x, ty - r.y) < 3) { r.mode = 'ride'; r.tilt = 0; r.squash = 0.2; }
+  }
+  // Eyes watch the tower top; they turn into stars when the drop would be perfect.
+  const top = floors[floors.length - 1];
+  if (cur && top) {
+    r.lookX = Math.max(-1, Math.min(1, (top.x + top.w / 2 - r.x) / 90)); r.lookY = 1;
+    r.aligned = cur.state === 'swing' && cur.wait <= 0 && Math.abs(cur.x - top.x) <= TOL + 2;
+  } else r.aligned = false;
+  // nervous wobble on very thin floors
+  if (r.mode === 'ride' && cur && cur.w < 70) r.tilt = Math.sin(frames * 0.25) * 0.12 * (1 - cur.w / 70);
+}
+
+// ---------- KWREDi renderer (his brand shapes, in a 240-unit box) ----------
+const SHAPES = {
+  core:     { pts: [[120, 42, 30], [186, 102, 38], [182, 198, 34], [58, 198, 34], [54, 102, 38]], eyes: [100, 128, 140, 128, 1] },
+  house:    { pts: [[120, 34, 9], [198, 102, 7], [178, 102, 4], [178, 198, 12], [62, 198, 12], [62, 102, 4], [42, 102, 7]], eyes: [102, 140, 138, 140, 0.88] },
+  building: { pts: [[96, 24, 10], [144, 24, 10], [144, 58, 6], [166, 58, 10], [166, 198, 10], [74, 198, 10], [74, 58, 10], [96, 58, 6]], eyes: [106, 94, 134, 94, 0.75], windows: true },
+  pin:      { pin: true, eyes: [102, 94, 138, 94, 1] },
+  lens:     { lens: true, eyes: [94, 104, 126, 104, 0.85] },
+};
+function roundPoly(p) {
+  const n = p.length, s = [(p[n - 1][0] + p[0][0]) / 2, (p[n - 1][1] + p[0][1]) / 2];
+  ctx.moveTo(s[0], s[1]);
+  for (let i = 0; i < n; i++) { const a = p[i], b = p[(i + 1) % n]; ctx.arcTo(a[0], a[1], b[0], b[1], a[2]); }
+  ctx.closePath();
+}
+function shapePath(sh) {
+  ctx.beginPath();
+  if (sh.pin) { const cx = 120, cy = 96, r = 60, ty = 198, a = Math.acos(r / (ty - cy)); ctx.arc(cx, cy, r, Math.PI / 2 + a, Math.PI / 2 - a + Math.PI * 2); ctx.lineTo(cx, ty); ctx.closePath(); }
+  else if (sh.lens) ctx.arc(110, 108, 58, 0, Math.PI * 2);
+  else roundPoly(sh.pts);
+}
+function drawRedi(x, by, s, o = {}) {
+  const sh = SHAPES[o.shape || 'core'], sq = Math.max(-0.4, Math.min(0.45, o.squash || 0));
+  ctx.save();
+  ctx.translate(x, by); ctx.rotate(o.tilt || 0);
+  ctx.scale(s * (1 + sq * 0.6), s * (1 - sq * 0.6));
+  ctx.translate(-120, -198);
+  // glow
+  if (o.glow) { ctx.save(); ctx.shadowColor = o.glow; ctx.shadowBlur = 40; shapePath(sh); ctx.fillStyle = o.glow; ctx.globalAlpha = 0.5; ctx.fill(); ctx.restore(); }
+  // the stepped echo outline (brand)
+  ctx.save(); ctx.translate(9, -9); shapePath(sh); ctx.strokeStyle = o.echo || RED_A; ctx.globalAlpha = 0.6; ctx.lineWidth = 3; ctx.stroke(); ctx.restore();
+  if (sh.lens) { ctx.lineCap = 'round'; ctx.lineWidth = 22; ctx.strokeStyle = RED_D; ctx.beginPath(); ctx.moveTo(156, 160); ctx.lineTo(192, 196); ctx.stroke(); ctx.strokeStyle = RED; ctx.beginPath(); ctx.moveTo(150, 154); ctx.lineTo(186, 190); ctx.stroke(); }
+  ctx.save(); ctx.translate(6, 7); shapePath(sh); ctx.fillStyle = RED_D; ctx.fill(); ctx.restore();
+  shapePath(sh); ctx.fillStyle = RED_A; ctx.fill();
+  ctx.save(); shapePath(sh); ctx.clip(); ctx.translate(4, 4); shapePath(sh); ctx.fillStyle = RED; ctx.fill();
+  const g = ctx.createRadialGradient(95, 80, 5, 95, 80, 120); g.addColorStop(0, 'rgba(255,255,255,.22)'); g.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = g; ctx.fill();
+  ctx.restore();
+  if (sh.windows) { ctx.fillStyle = RED_D; for (const [wx, wy] of [[92, 118], [114, 118], [136, 118], [92, 142], [114, 142], [136, 142]]) { roundRect(wx, wy, 12, 14, 2); ctx.fill(); } }
+  if (sh.lens) { ctx.fillStyle = 'rgba(255,255,255,.25)'; ctx.beginPath(); ctx.arc(92, 86, 16, 0, 7); ctx.fill(); }
+  const skin = o.skin || 'classic', core = !o.shape || o.shape === 'core';
+  // eyes
+  const [lx, ly, rx, ry, es] = sh.eyes;
+  const mood = o.mood || 'idle';
+  ctx.fillStyle = '#fff'; ctx.strokeStyle = '#fff'; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const dx = (o.lookX || 0) * 7, dy = (o.lookY || 0) * 6;
+  const shades = core && skin === 'shades';
+  for (const [ex, ey] of [[lx, ly], [rx, ry]]) {
+    if (shades) break;
+    ctx.save(); ctx.translate(ex + dx, ey + dy); ctx.scale(es, es);
+    if (o.sleep) { ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(0, -2, 9, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke(); }
+    else if (o.aligned && !o.blink) { ctx.rotate(frames * 0.08); star(0, 0, 14, 5); }
+    else if (mood === 'happy' || mood === 'party') { ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(-10, 4); ctx.quadraticCurveTo(0, -12, 10, 4); ctx.stroke(); }
+    else if (mood === 'dizzy') { ctx.lineWidth = 4; ctx.beginPath(); for (let a = 0; a < 12; a += 0.3) { const rr = a * 1.1; ctx.lineTo(Math.cos(a + frames * 0.2) * rr, Math.sin(a + frames * 0.2) * rr); } ctx.stroke(); }
+    else if (mood === 'scared') { ctx.beginPath(); ctx.ellipse(0, 0, 10, 15, 0, 0, 7); ctx.fill(); }
+    else if (mood === 'sad') { roundRect(-7.5, -6, 15, 22, 7.5); ctx.fill(); ctx.fillStyle = RED; ctx.beginPath(); const side = ex < 120 ? -1 : 1; ctx.moveTo(-12, -10); ctx.lineTo(12, -10); ctx.lineTo(12 * side, -10 + 14) ; ctx.closePath(); ctx.fill(); ctx.fillStyle = '#fff'; }
+    else { const bh = o.blink ? 3 : 30; roundRect(-7.5, -bh / 2, 15, bh, 7.5); ctx.fill(); }
+    ctx.restore();
+  }
+  if (shades) {
+    ctx.save(); ctx.translate(dx * 0.3, 0); ctx.fillStyle = '#111'; roundRect(80, 114, 38, 26, 9); ctx.fill(); roundRect(122, 114, 38, 26, 9); ctx.fill();
+    ctx.fillRect(112, 120, 16, 5); ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.fillRect(86, 118, 10, 4); ctx.fillRect(128, 118, 10, 4); ctx.restore();
+  }
+  // mouth
+  const my = core ? 158 : (ly + 24 * es);
+  ctx.save(); ctx.translate(120 + dx * 0.4, my); ctx.scale(es || 0.8, es || 0.8);
+  if (o.talk > 0) { const h = 4 + Math.abs(Math.sin(frames * 0.45)) * 9; ctx.beginPath(); ctx.ellipse(0, 2, 8, h / 2 + 1, 0, 0, 7); ctx.fill(); }
+  else if (o.sleep) { ctx.beginPath(); ctx.ellipse(0, 2, 4, 3, 0, 0, 7); ctx.fill(); }
+  else if (mood === 'happy' || mood === 'party') { ctx.beginPath(); ctx.arc(0, -3, 12, 0, Math.PI); ctx.closePath(); ctx.fill(); if (mood === 'party') { ctx.fillStyle = RED_A; ctx.beginPath(); ctx.arc(0, 4, 5, 0, Math.PI); ctx.fill(); } }
+  else if (mood === 'scared') { ctx.lineWidth = 4; ctx.beginPath(); ctx.ellipse(0, 2, 5, 7, 0, 0, 7); ctx.stroke(); }
+  else if (mood === 'sad' || mood === 'dizzy') { ctx.lineWidth = 4.5; ctx.beginPath(); ctx.arc(0, 10, 10, 1.15 * Math.PI, 1.85 * Math.PI); ctx.stroke(); }
+  else { ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(0, -4, 8, 0.2 * Math.PI, 0.8 * Math.PI); ctx.stroke(); }
+  ctx.restore();
+  // cheeks
+  if (mood === 'party' || mood === 'happy') { ctx.fillStyle = 'rgba(255,120,140,.55)'; ctx.beginPath(); ctx.ellipse(lx - 16, ly + 22, 9, 5, 0, 0, 7); ctx.ellipse(rx + 16, ry + 22, 9, 5, 0, 0, 7); ctx.fill(); }
+  if (core) drawSkin(skin);
+  // sweat drop
+  if (mood === 'scared') { ctx.fillStyle = '#9fe0ff'; ctx.beginPath(); ctx.moveTo(176, 82); ctx.quadraticCurveTo(188, 104, 176, 108); ctx.quadraticCurveTo(164, 104, 176, 82); ctx.fill(); }
+  ctx.restore();
+}
+function star(x, y, r, pts) {
+  ctx.beginPath();
+  for (let i = 0; i < pts * 2; i++) { const a = i * Math.PI / pts - Math.PI / 2, rr = i % 2 ? r * 0.45 : r; ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
+  ctx.closePath(); ctx.fill();
+}
+function drawSkin(k) {
+  if (k === 'hardhat') {
+    ctx.fillStyle = '#e8a90c'; ctx.beginPath(); ctx.arc(120, 66, 40, Math.PI, 0); ctx.fill();
+    ctx.fillStyle = '#ffc83d'; ctx.beginPath(); ctx.arc(120, 62, 38, Math.PI, 0); ctx.fill();
+    ctx.fillStyle = '#e8a90c'; roundRect(64, 58, 112, 12, 6); ctx.fill(); ctx.fillStyle = '#ffd96b'; ctx.fillRect(114, 26, 12, 34);
+  } else if (k === 'broker') {
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(98, 172); ctx.lineTo(120, 184); ctx.lineTo(142, 172); ctx.lineTo(142, 178); ctx.lineTo(120, 192); ctx.lineTo(98, 178); ctx.fill();
+    ctx.fillStyle = '#1d2a4d'; ctx.beginPath(); ctx.moveTo(114, 180); ctx.lineTo(126, 180); ctx.lineTo(129, 196); ctx.lineTo(120, 204); ctx.lineTo(111, 196); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#ffd166'; ctx.fillRect(113, 188, 14, 2);
+  } else if (k === 'phones') {
+    ctx.strokeStyle = CHAR; ctx.lineWidth = 10; ctx.beginPath(); ctx.arc(120, 112, 74, 1.08 * Math.PI, 1.92 * Math.PI); ctx.stroke();
+    ctx.fillStyle = CHAR; roundRect(38, 100, 22, 44, 9); ctx.fill(); roundRect(180, 100, 22, 44, 9); ctx.fill();
+    ctx.fillStyle = RED_A; roundRect(44, 108, 10, 28, 5); ctx.fill(); roundRect(186, 108, 10, 28, 5); ctx.fill();
+  } else if (k === 'crown') {
+    ctx.fillStyle = '#ffd23f'; ctx.strokeStyle = '#c99a00'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(94, 66); ctx.lineTo(96, 28); ctx.lineTo(108, 46); ctx.lineTo(120, 18); ctx.lineTo(132, 46); ctx.lineTo(144, 28); ctx.lineTo(146, 66); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = RED_A; ctx.beginPath(); ctx.arc(120, 54, 5, 0, 7); ctx.fill(); ctx.fillStyle = '#7fd3ff'; ctx.beginPath(); ctx.arc(104, 56, 3.5, 0, 7); ctx.arc(136, 56, 3.5, 0, 7); ctx.fill();
+  }
+}
+
+// ---------- World drawing ----------
+function lerpC(a, b, t) {
+  const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16);
+  const r = (pa >> 16) + ((pb >> 16) - (pa >> 16)) * t, g = ((pa >> 8) & 255) + (((pb >> 8) & 255) - ((pa >> 8) & 255)) * t, bl = (pa & 255) + ((pb & 255) - (pa & 255)) * t;
+  return `rgb(${r | 0},${g | 0},${bl | 0})`;
+}
+const SKY = [[0, '#4aa8ff', '#cfeaff'], [22, '#6fa8ff', '#ffd6b8'], [45, '#ff8f5a', '#ffd38f'], [70, '#5a2a86', '#ff7a8a'], [105, '#0c1236', '#2e2f78'], [150, '#02020a', '#0b0b26']];
+function skyAt(alt) {
+  for (let i = 0; i < SKY.length - 1; i++) {
+    const a = SKY[i], b = SKY[i + 1];
+    if (alt <= b[0]) { const t = Math.max(0, (alt - a[0]) / (b[0] - a[0])); return [lerpC(a[1], b[1], t), lerpC(a[2], b[2], t)]; }
+  }
+  return [SKY[SKY.length - 1][1], SKY[SKY.length - 1][2]];
+}
+function hash(n) { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }
+const skylines = {};
+function skyline(k) {
+  if (skylines[k]) return skylines[k];
+  const far = [], near = []; let x = -20, i = 1;
+  while (x < W + 20) { const w = 26 + hash(i * 3 + k.length) * 50; far.push({ x, w, h: 50 + hash(i * 7 + k.length * 3) * 120 }); x += w + 2; i++; }
+  x = -10;
+  while (x < W + 20) { const w = 40 + hash(i * 5) * 60; near.push({ x, w, h: 30 + hash(i * 11) * 70 }); x += w + 14 + hash(i) * 40; i++; }
+  return skylines[k] = { far, near };
+}
+function drawBackdrop(cy, alt) {
+  const [c1, c2] = skyAt(alt);
+  const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, c1); g.addColorStop(1, c2);
+  ctx.fillStyle = g; ctx.fillRect(-20, -20, W + 40, H + 40);
+  // stars
+  const sa = Math.max(0, Math.min(1, (alt - 70) / 40));
+  if (sa > 0) { for (let i = 0; i < 70; i++) { const sx = hash(i) * W, sy = (hash(i + 99) * H * 1.3 - cy * 0.03) % H; ctx.globalAlpha = sa * (0.5 + 0.5 * Math.sin(frames * 0.05 + i)); ctx.fillStyle = '#fff'; ctx.fillRect(sx, (sy + H) % H, 2, 2); } ctx.globalAlpha = 1; }
+  // planets in space
+  if (alt > 120) { ctx.globalAlpha = Math.min(1, (alt - 120) / 30); const py = H * 0.25; ctx.fillStyle = '#ff9a5a'; ctx.beginPath(); ctx.arc(380, py, 34, 0, 7); ctx.fill(); ctx.strokeStyle = 'rgba(255,220,180,.7)'; ctx.lineWidth = 4; ctx.beginPath(); ctx.ellipse(380, py, 56, 12, -0.3, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; }
+  // sun / moon
+  if (alt < 80) { const sy = 130 + alt * 2.4; ctx.fillStyle = alt < 40 ? 'rgba(255,240,180,.9)' : 'rgba(255,180,120,.9)'; ctx.beginPath(); ctx.arc(90, sy, 36, 0, 7); ctx.fill(); }
+  // clouds (parallax)
+  const ca = 1 - Math.max(0, Math.min(1, (alt - 95) / 30));
+  if (ca > 0) {
+    const py = -cy * 0.5;
+    for (let b = Math.floor((-py - 200) / 190); b <= Math.floor((-py + H + 100) / 190); b++) {
+      if (b > -1) continue;
+      const y = b * 190 + py + hash(b) * 60;
+      const x = ((hash(b + 7) * (W + 260) + frames * (0.15 + hash(b + 3) * 0.3)) % (W + 260)) - 130;
+      cloud(x, y, 0.7 + hash(b + 5) * 0.6, ca * 0.85);
+    }
+  }
+  // skyline
+  const gs = -cy;
+  if (gs > -200) {
+    const sl = skyline(D.k), baseFar = gs * 0.55 + (H - 150) * 0.45 - 6, baseNear = gs * 0.8 + (H - 150) * 0.2 - 2;
+    const night = Math.max(0, Math.min(1, (alt - 50) / 40));
+    if (D.sea) {
+      const sg = ctx.createLinearGradient(0, baseFar - 40, 0, gs); sg.addColorStop(0, '#2bb5c9'); sg.addColorStop(1, '#0f7fa6');
+      ctx.fillStyle = sg; ctx.fillRect(0, baseFar - 40, W, gs - baseFar + 40);
+      ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = 2;
+      for (let i = 0; i < 8; i++) { const y = baseFar - 30 + i * ((gs - baseFar + 30) / 8); ctx.beginPath(); for (let x = 0; x <= W; x += 20) ctx.lineTo(x, y + Math.sin(x * 0.05 + frames * 0.05 + i) * 2); ctx.stroke(); }
+    } else {
+      ctx.fillStyle = lerpC('#9cb3cf', '#1d2346', night);
+      for (const b of sl.far) { ctx.fillRect(b.x, baseFar - b.h, b.w, b.h + 400); }
+      if (D.k === 'capital') { ctx.beginPath(); ctx.moveTo(352, baseFar); ctx.lineTo(366, baseFar - 250); ctx.lineTo(370, baseFar - 300); ctx.lineTo(374, baseFar - 250); ctx.lineTo(388, baseFar); ctx.fill(); }
+      if (night > 0.2) { ctx.fillStyle = `rgba(255,220,120,${night * 0.7})`; for (const b of sl.far) for (let j = 0; j < 6; j++) if (hash(b.x + j) > 0.5) ctx.fillRect(b.x + 4 + hash(j + b.w) * (b.w - 10), baseFar - b.h + 8 + hash(j * 3 + b.x) * (b.h - 16), 3, 4); }
+    }
+    ctx.fillStyle = lerpC(D.sea ? '#2f8a5a' : '#7088a8', '#151a33', night);
+    for (const b of sl.near) {
+      if (D.sea) palm(b.x + b.w / 2, baseNear, 0.8 + hash(b.x) * 0.4);
+      else { ctx.fillRect(b.x, baseNear - b.h, b.w, b.h + 400); }
+    }
+    // ground
+    ctx.fillStyle = D.ground; ctx.fillRect(-20, gs, W + 40, H);
+    ctx.fillStyle = D.street; ctx.fillRect(-20, gs + 26, W + 40, 34);
+    ctx.fillStyle = 'rgba(255,255,255,.7)'; for (let x = -((frames * 0.5) % 60); x < W; x += 60) ctx.fillRect(x, gs + 41, 30, 4);
+    ctx.fillStyle = 'rgba(0,0,0,.12)'; ctx.fillRect(-20, gs, W + 40, 6);
+    for (const tx of [30, 450]) tree(tx, gs + 4);
+  }
+}
+function cloud(x, y, s, a) {
+  ctx.globalAlpha = a; ctx.fillStyle = '#fff';
+  ctx.beginPath(); ctx.arc(x, y, 22 * s, 0, 7); ctx.arc(x + 26 * s, y - 10 * s, 28 * s, 0, 7); ctx.arc(x + 56 * s, y, 22 * s, 0, 7); ctx.rect(x, y, 56 * s, 22 * s); ctx.fill();
+  ctx.globalAlpha = 1;
+}
+function palm(x, y, s) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+  ctx.strokeStyle = '#7a5a3a'; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(8, -30, 4, -60); ctx.stroke();
+  ctx.fillStyle = '#2f9a5a'; for (let i = 0; i < 5; i++) { ctx.save(); ctx.translate(4, -60); ctx.rotate(-2.6 + i * 0.9 + Math.sin(frames * 0.03 + i) * 0.06); ctx.beginPath(); ctx.ellipse(18, 0, 22, 6, 0, 0, 7); ctx.fill(); ctx.restore(); }
+  ctx.restore();
+}
+function tree(x, y) {
+  if (D.sea) { palm(x, y + 2, 0.9); return; }
+  ctx.fillStyle = '#6b4a2b'; ctx.fillRect(x - 3, y - 26, 6, 26);
+  ctx.fillStyle = '#3f9a52'; ctx.beginPath(); ctx.arc(x, y - 34, 16, 0, 7); ctx.arc(x - 10, y - 26, 11, 0, 7); ctx.arc(x + 10, y - 26, 11, 0, 7); ctx.fill();
+}
+function drawFloor(x, sy, w, f, alt) {
+  const lobby = f.lobby, i = f.n || 0, h = FH;
+  const night = Math.max(0, Math.min(1, (alt - 55) / 40));
+  // depth side
+  ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(x + 4, sy + 4, w, h);
+  ctx.fillStyle = D.facade[i % 2]; ctx.fillRect(x, sy, w, h);
+  if (lobby) {
+    ctx.fillStyle = CHAR; ctx.fillRect(x, sy, w, h);
+    ctx.fillStyle = '#7fb3d8'; for (let gx = x + 10; gx < x + w - 20; gx += 26) ctx.fillRect(gx, sy + 14, 20, h - 14);
+    ctx.fillStyle = RED; roundRect(x + w / 2 - 44, sy + 3, 88, 18, 4); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.font = `900 12px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('KW RED', x + w / 2, sy + 12.5); ctx.textBaseline = 'alphabetic';
+    return;
+  }
+  if (w > 14) {
+    const nWin = Math.max(1, Math.floor((w - 8) / 22)), gap = (w - nWin * 13) / (nWin + 1);
+    for (let k = 0; k < nWin; k++) {
+      const wx = x + gap + k * (13 + gap), lit = night > 0.2 && hash(i * 13 + k) > 0.45;
+      ctx.fillStyle = lit ? `rgba(255,214,110,${0.6 + night * 0.4})` : D.glass;
+      if (D.glassy) ctx.fillRect(wx - 2, sy + 5, 17, h - 14); else { roundRect(wx, sy + 8, 13, h - 20, 3); ctx.fill(); }
+      if (!lit) { ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.fillRect(wx + 2, sy + 10, 3, h - 26); }
+    }
+  }
+  if (D.sea && w > 20) { ctx.fillStyle = D.accent; ctx.fillRect(x, sy + h - 14, w, 3); for (let bx = x + 4; bx < x + w - 2; bx += 8) ctx.fillRect(bx, sy + h - 14, 2, 8); }
+  ctx.fillStyle = D.slab; ctx.fillRect(x, sy + h - 6, w, 6);
+  if (D.k === 'cairo') { ctx.fillStyle = D.accent; ctx.fillRect(x, sy + h - 6, w, 2); }
+  ctx.fillStyle = 'rgba(255,255,255,.25)'; ctx.fillRect(x, sy, w, 2);
+  ctx.fillStyle = 'rgba(0,0,0,.12)'; ctx.fillRect(x + w - 5, sy, 5, h);
+}
+function drawWorld() {
+  const alt = Math.max(0, (-camY - (H - 120)) / FH);
+  const cy = camY;
+  drawBackdrop(cy, alt);
+  ctx.save();
+  if (shake) ctx.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake);
+  // landmark + record lines
+  const lines = LANDMARKS.map(l => ({ f: l.f, text: `${l.icon} ${L(l.en, l.ar)} · ${l.m} ${L('m', 'م')}`, color: 'rgba(255,255,255,.85)' }));
+  if (best > 0) lines.push({ f: best, text: `🏆 ${L('YOUR RECORD', 'رقمك القياسي')} · ${best}`, color: '#ffd166', record: true });
+  for (const ln of lines) {
+    const y = -(ln.f + 1) * FH - cy;
+    if (y < -20 || y > H + 20) continue;
+    ctx.strokeStyle = ln.color; ctx.setLineDash([8, 8]); ctx.lineWidth = 2; ctx.globalAlpha = 0.7;
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+    ctx.font = `800 13px ${FONT}`; const tw = ctx.measureText(ln.text).width;
+    const lx = ln.record ? W - tw - 22 : 8;
+    ctx.fillStyle = 'rgba(0,0,0,.45)'; roundRect(lx, y - 24, tw + 14, 20, 10); ctx.fill();
+    ctx.fillStyle = ln.color; ctx.textAlign = 'left'; ctx.fillText(ln.text, lx + 7, y - 9);
+  }
+  // tower
+  for (const f of floors) {
+    const sy = -(f.n + 1) * FH - cy + (f.lobby ? 0 : 0);
+    if (f.lobby) { const ly = -FH - cy; if (ly < H) drawFloor(f.x, ly, f.w, f, alt); continue; }
+    if (sy > H + 10 || sy < -FH - 10) continue;
+    let x = f.x, w = f.w;
+    if (f.grow > 0) { const cx = f.x + f.w / 2, ww = f.w + (f.growFrom - f.w) * f.grow; x = cx - ww / 2; w = ww; }
+    ctx.save(); const b = f.bounce || 0; ctx.translate(x + w / 2, sy + FH); ctx.scale(1 + b * 0.04, 1 - b * 0.08); ctx.translate(-(x + w / 2), -(sy + FH));
+    drawFloor(x, sy, w, f, alt); ctx.restore();
+    if (f.bounce > 0.6 && f.grew) { ctx.strokeStyle = `rgba(255,209,102,${f.bounce})`; ctx.lineWidth = 3; ctx.strokeRect(x - 2, sy - 2, w + 4, FH + 4); }
+  }
+  // debris
+  for (const d of debris) { ctx.save(); ctx.translate(d.x + d.w / 2, d.y - cy + FH / 2); ctx.rotate(d.rot); drawFloor(-d.w / 2, -FH / 2, d.w, { n: d.n }, alt); ctx.restore(); }
+  // the hanging / falling floor
+  if (cur) {
+    const top = floors[floors.length - 1], topSY = -floors.length * FH - cy;
+    if (cur.state === 'swing') { ctx.fillStyle = 'rgba(0,0,0,.18)'; const a = Math.max(cur.x, top.x), b = Math.min(cur.x + cur.w, top.x + top.w); if (b > a) ctx.fillRect(a, topSY - 3, b - a, 3); }
+    const sy = cur.y - cy, cx = cur.x + cur.w / 2, hookY = sy - 92;
+    if (cur.state === 'swing') {
+      ctx.strokeStyle = '#3b3b40'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(cur.x + 4, sy); ctx.lineTo(cx, hookY); ctx.lineTo(cur.x + cur.w - 4, sy); ctx.stroke();
+      ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(cx, hookY); ctx.lineTo(cx, -10); ctx.stroke();
+      ctx.fillStyle = '#ffc83d'; roundRect(cx - 9, hookY - 8, 18, 12, 3); ctx.fill();
+    }
+    ctx.save(); const p = cur.pop; ctx.translate(cx, sy + FH / 2); ctx.scale(p, p); ctx.translate(-cx, -(sy + FH / 2));
+    drawFloor(cur.x, sy, cur.w, { n: cur.n }, alt);
+    if (cur.power) {
+      const P = POWERS[cur.power], pulse = 1 + Math.sin(frames * 0.2) * 0.1;
+      ctx.save(); ctx.translate(cur.x + cur.w - 4, sy + FH / 2); ctx.scale(pulse, pulse);
+      ctx.shadowColor = P.color; ctx.shadowBlur = 16; ctx.fillStyle = P.color; ctx.beginPath(); ctx.arc(0, 0, 16, 0, 7); ctx.fill(); ctx.shadowBlur = 0;
+      ctx.font = `18px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(P.icon, 0, 1); ctx.textBaseline = 'alphabetic'; ctx.restore();
+    }
+    ctx.restore();
+  }
+  // KWREDi
+  const r = redi, bob = r.mode === 'ride' ? Math.sin(frames * 0.12) * 1.5 : 0;
+  drawRedi(r.x, r.y - cy + bob - 1, 0.36, { mood: r.mood, squash: r.squash, tilt: r.tilt, shape: r.shape, lookX: r.lookX, lookY: r.lookY, blink: r.blink > 0, talk: r.talk, aligned: r.aligned, skin: SKINS[skinIdx].k, glow: r.shapeT > 0 ? '#ffd166' : null });
+  if (r.mood === 'dizzy') { for (let i = 0; i < 3; i++) { const a = frames * 0.12 + i * 2.1; ctx.font = `14px ${FONT}`; ctx.textAlign = 'center'; ctx.fillText('⭐', r.x + Math.cos(a) * 26, r.y - cy - 68 + Math.sin(a) * 7); } }
+  drawParticles(cy);
+  for (const p of pops) { ctx.globalAlpha = 1 - p.life / 60; txt(p.text, p.x, p.y - cy, p.size, p.color, 'center', true); } ctx.globalAlpha = 1;
+  ctx.restore();
+  if (bubble) drawBubble(r.x, r.y - cy - 34, true);
+}
+function drawParticles(cy) {
+  for (const p of parts) {
+    const y = p.scr ? p.y : p.y - cy, a = 1 - p.life / p.max;
+    ctx.globalAlpha = Math.max(0, a); ctx.fillStyle = p.color;
+    if (p.type === 'confetti') { ctx.save(); ctx.translate(p.x, y); ctx.rotate(p.rot); ctx.fillRect(-p.size / 2, -p.size / 4, p.size, p.size / 2); ctx.restore(); }
+    else if (p.type === 'star') { star(p.x, y, p.size + 2, 4); }
+    else if (p.type === 'heart') { ctx.font = `${p.size}px ${FONT}`; ctx.textAlign = 'center'; ctx.fillText('❤', p.x, y); }
+    else { ctx.beginPath(); ctx.arc(p.x, y, p.size * (1 + p.life / 30), 0, 7); ctx.fill(); }
+  }
+  ctx.globalAlpha = 1;
+}
+function txt(s, x, y, size, color, align = 'center', outline = false, weight = 900) {
+  ctx.font = `${weight} ${size}px ${FONT}`; ctx.textAlign = align; ctx.textBaseline = 'middle';
+  if (outline) { ctx.lineWidth = Math.max(3, size / 6); ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.lineJoin = 'round'; ctx.strokeText(s, x, y); }
+  ctx.fillStyle = color; ctx.fillText(s, x, y); ctx.textBaseline = 'alphabetic';
+}
+function wrap(s, maxW, size) {
+  ctx.font = `800 ${size}px ${FONT}`;
+  const words = s.split(' '), out = []; let line = '';
+  for (const w of words) { const t = line ? line + ' ' + w : w; if (ctx.measureText(t).width > maxW && line) { out.push(line); line = w; } else line = t; }
+  if (line) out.push(line); return out;
+}
+function drawBubble(x, y, side) {
+  const b = bubble, k = Math.min(1, (b.max - b.t) / 8, b.t / 8);
+  const maxW = side ? 165 : 230;
+  const lines = wrap(b.text, maxW, 16), w = Math.min(maxW + 30, Math.max(...lines.map(l => ctx.measureText(l).width)) + 28), h = lines.length * 21 + 18;
+  if (side) {   // beside KWREDi, on whichever side has more room
+    const right = x < W / 2, bx = Math.max(6, Math.min(W - 6 - w, right ? x + 36 : x - 36 - w)), by = Math.max(safeTop + 120, y - h / 2);
+    ctx.save(); ctx.globalAlpha = k;
+    ctx.fillStyle = 'rgba(0,0,0,.25)'; roundRect(bx + 3, by + 4, w, h, 16); ctx.fill();
+    ctx.fillStyle = '#fff'; roundRect(bx, by, w, h, 16); ctx.fill();
+    const ty = Math.min(by + h - 14, Math.max(by + 14, y));
+    ctx.beginPath(); if (right) { ctx.moveTo(bx + 1, ty - 7); ctx.lineTo(bx - 10, ty); ctx.lineTo(bx + 1, ty + 7); } else { ctx.moveTo(bx + w - 1, ty - 7); ctx.lineTo(bx + w + 10, ty); ctx.lineTo(bx + w - 1, ty + 7); } ctx.fill();
+    ctx.fillStyle = RED; ctx.fillRect(bx + 12, by + 7, 18, 3);
+    lines.forEach((l, i) => txt(l, bx + w / 2, by + 22 + i * 21, 16, CHAR, 'center', false, 800));
+    ctx.restore(); return;
+  }
+  let bx = Math.max(10, Math.min(W - w - 10, x - w / 2)), by = Math.max(safeTop + 64, y - h - 14);
+  ctx.save(); ctx.globalAlpha = k; ctx.translate(bx + w / 2, by + h); ctx.scale(0.8 + 0.2 * k, 0.8 + 0.2 * k); ctx.translate(-(bx + w / 2), -(by + h));
+  ctx.fillStyle = 'rgba(0,0,0,.25)'; roundRect(bx + 3, by + 4, w, h, 16); ctx.fill();
+  ctx.fillStyle = '#fff'; roundRect(bx, by, w, h, 16); ctx.fill();
+  const tx = Math.max(bx + 20, Math.min(bx + w - 20, x));
+  if (by + h < y + 10) { ctx.beginPath(); ctx.moveTo(tx - 8, by + h - 1); ctx.lineTo(tx, by + h + 10); ctx.lineTo(tx + 8, by + h - 1); ctx.fill(); }
+  ctx.fillStyle = RED; ctx.fillRect(bx + 12, by + 7, 18, 3);
+  lines.forEach((l, i) => txt(l, bx + w / 2, by + 22 + i * 21, 16, CHAR, 'center', false, 800));
+  ctx.restore();
+}
+function glassBtn(b, label, opts = {}) {
+  const r = opts.r ?? 16;
+  ctx.globalAlpha = opts.alpha ?? 1;
+  ctx.fillStyle = opts.active ? 'rgba(255,255,255,.28)' : 'rgba(23,23,25,.45)'; roundRect(b.x, b.y, b.w, b.h, r); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1.5; ctx.stroke();
+  txt(label, b.x + b.w / 2, b.y + b.h / 2 + 1, opts.size || 18, opts.color || '#fff', 'center', false, 800);
+  ctx.globalAlpha = 1;
+}
+function bigBtn(b, label, c1, c2, opts = {}) {
+  const pulse = opts.pulse ? 1 + Math.sin(frames * 0.1) * 0.03 : 1;
+  ctx.save(); ctx.globalAlpha = opts.alpha ?? 1;
+  ctx.translate(b.x + b.w / 2, b.y + b.h / 2); ctx.scale(pulse, pulse); ctx.translate(-(b.x + b.w / 2), -(b.y + b.h / 2));
+  ctx.fillStyle = opts.edge || RED_D; roundRect(b.x, b.y + 6, b.w, b.h, 22); ctx.fill();
+  const g = ctx.createLinearGradient(0, b.y, 0, b.y + b.h); g.addColorStop(0, c1); g.addColorStop(1, c2);
+  ctx.fillStyle = g; roundRect(b.x, b.y, b.w, b.h, 22); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.22)'; roundRect(b.x + 8, b.y + 5, b.w - 16, b.h * 0.4, 16); ctx.fill();
+  txt(label, b.x + b.w / 2, b.y + b.h / 2 + 2, opts.size || 26, '#fff', 'center', true);
+  ctx.restore();
+}
+function heart(x, y, s, full) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+  ctx.beginPath(); ctx.moveTo(0, 6); ctx.bezierCurveTo(-14, -4, -8, -16, 0, -8); ctx.bezierCurveTo(8, -16, 14, -4, 0, 6);
+  if (full) { const g = ctx.createLinearGradient(0, -14, 0, 6); g.addColorStop(0, RED_A); g.addColorStop(1, RED); ctx.fillStyle = g; ctx.fill(); ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.beginPath(); ctx.arc(-5, -8, 2.2, 0, 7); ctx.fill(); }
+  else { ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = 2; ctx.stroke(); }
+  ctx.restore();
+}
+function drawHUD() {
+  const c = count(), top = safeTop + 10;
+  ctx.fillStyle = 'rgba(23,23,25,.5)'; roundRect(10, top, 150, 62, 18); ctx.fill(); ctx.strokeStyle = 'rgba(255,255,255,.2)'; ctx.lineWidth = 1; ctx.stroke();
+  txt(String(c), 24, top + 26, 32, '#fff', 'left', false, 900);
+  ctx.font = `900 32px ${FONT}`; const nw = ctx.measureText(String(c)).width;
+  txt(L('FLOORS', 'دور'), 30 + nw, top + 28, 12, 'rgba(255,255,255,.75)', 'left', false, 800);
+  txt(`EGP ${value.toFixed(1)}M · ${(c * M_PER_FLOOR).toFixed(0)}${L('m', 'م')}`, 24, top + 50, 12, '#ffd166', 'left', false, 800);
+  // hearts + keys
+  ctx.fillStyle = 'rgba(23,23,25,.5)'; roundRect(W - 160, top, 150, 62, 18); ctx.fill(); ctx.strokeStyle = 'rgba(255,255,255,.2)'; ctx.stroke();
+  for (let i = 0; i < Math.max(3, hearts); i++) heart(W - 140 + i * 24, top + 22, 1, i < hearts);
+  txt(`🔑 ${keysTotal}`, W - 24, top + 48, 14, '#6cf08a', 'right', false, 800);
+  glassBtn(B.pause, '❚❚', { size: 16 });
+  // combo + powers
+  let py = top + 74;
+  if (combo >= 2) { const s = 1 + Math.sin(frames * 0.3) * 0.05; ctx.save(); ctx.translate(W / 2, py + 10); ctx.scale(s, s); txt(`🔥 ${L('COMBO', 'كومبو')} ×${combo}`, 0, 0, 20, '#ffd166', 'center', true); ctx.restore(); py += 26; }
+  const chips = [];
+  if (pinLeft > 0) chips.push(`📍 ×${pinLeft}`); if (slowLeft > 0) chips.push(`🔍 ×${slowLeft}`);
+  if (chips.length) { txt(chips.join('   '), W / 2, py + 10, 16, '#fff', 'center', true); }
+  // next goal bar
+  const nextLm = LANDMARKS.find(l => l.f > c), goal = (best > c && (!nextLm || best < nextLm.f)) ? { f: best, name: L('your record', 'رقمك القياسي'), icon: '🏆' } : nextLm ? { f: nextLm.f, name: L(nextLm.en, nextLm.ar), icon: nextLm.icon } : null;
+  if (goal) {
+    const by = H - safeBottom - 34, bw = 300, bx = W / 2 - bw / 2;
+    ctx.fillStyle = 'rgba(23,23,25,.55)'; roundRect(bx, by, bw, 24, 12); ctx.fill();
+    const k = Math.min(1, c / goal.f); const g = ctx.createLinearGradient(bx, 0, bx + bw, 0); g.addColorStop(0, RED); g.addColorStop(1, RED_A);
+    ctx.fillStyle = g; roundRect(bx + 2, by + 2, Math.max(20, (bw - 4) * k), 20, 10); ctx.fill();
+    txt(`${goal.icon} ${goal.name}: ${goal.f - c} ${L('floors to go', 'دور فاضلين')}`, W / 2, by + 13, 12, '#fff', 'center', true, 800);
+  }
+  if (banner) {
+    const k = Math.min(1, (150 - banner.t) / 10, banner.t / 15), y = H * 0.34;
+    ctx.save(); ctx.globalAlpha = Math.max(0, k); ctx.translate(W / 2, y); ctx.scale(0.6 + 0.4 * k, 0.6 + 0.4 * k);
+    ctx.font = `900 24px ${FONT}`; const tw = ctx.measureText(banner.text).width + 70;
+    ctx.fillStyle = RED; roundRect(-tw / 2, -28, tw, 56, 28); ctx.fill(); ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 3; ctx.stroke();
+    txt(`${banner.icon} ${banner.text}`, 0, 1, 24, '#fff', 'center', true);
+    ctx.restore();
+  }
+  if (flash > 0) { ctx.fillStyle = `rgba(255,255,255,${flash / 40})`; ctx.fillRect(0, 0, W, H); }
+}
+function drawTitle() {
+  const alt = 0, gcy = -(H - safeBottom - 30);
+  drawBackdrop(gcy, alt);
+  const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, 'rgba(23,23,25,.75)'); g.addColorStop(0.45, 'rgba(23,23,25,.15)'); g.addColorStop(1, 'rgba(23,23,25,.55)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  // top bar
+  ctx.fillStyle = 'rgba(23,23,25,.5)'; roundRect(12, safeTop + 14, 110, 40, 20); ctx.fill();
+  txt(`🔑 ${keysTotal}`, 67, safeTop + 35, 18, '#6cf08a', 'center', false, 900);
+  glassBtn(B.lang, lang === 'en' ? 'ع' : 'EN', { size: 18 });
+  glassBtn(B.snd, soundOn ? '🔊' : '🔇', { size: 18 });
+  glassBtn(B.mus, '🎵', { size: 18, alpha: musicOn && soundOn ? 1 : 0.4 });
+  // logo
+  const ty = safeTop + 96 + Math.sin(frames * 0.04) * 3;
+  txt('KWREDi', W / 2, ty, 54, RED_A, 'center', true, 900);
+  txt(L('SKY TOWER', 'برج السما'), W / 2, ty + 46, 30, '#fff', 'center', true, 900);
+  txt(L('Stack it. Sell it. Sky’s the limit.', 'ابني. بيع. السما هي الحد.'), W / 2, ty + 78, 14, 'rgba(255,255,255,.85)', 'center', true, 700);
+  // KWREDi himself
+  const r = redi, rb = B.rb, float = Math.sin(frames * 0.05) * 6;
+  const wig = r.wiggle > 0 ? Math.sin(r.wiggle * 0.8) * 0.15 * (r.wiggle / 40) : 0;
+  ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(W / 2, rb + 4, (52 - float) * B.rs / 0.78, 9, 0, 0, 7); ctx.fill();
+  drawRedi(W / 2, rb - 10 + float, B.rs, { mood: r.mood, squash: r.squash, tilt: wig, lookX: r.lookX, lookY: r.lookY, blink: r.blink > 0, talk: r.talk, sleep: r.sleep, skin: SKINS[skinView].k });
+  if (r.sleep) { for (let i = 0; i < 3; i++) { const t = (frames * 0.01 + i / 3) % 1; ctx.globalAlpha = 1 - t; txt('z', W / 2 + 70 * B.rs + t * 30, rb - 160 * B.rs - t * 50, 16 + i * 6, '#fff', 'center', true); } ctx.globalAlpha = 1; }
+  drawParticles(0);
+  if (dailyBonus && frames < 600) { const a = Math.min(1, (600 - frames) / 60); ctx.globalAlpha = a; ctx.fillStyle = '#6cf08a'; roundRect(W / 2 - 100, ty + 96, 200, 26, 13); ctx.fill(); txt(L(`🎁 Daily bonus +${dailyBonus} keys!`, `🎁 هدية النهارده +${dailyBonus} مفتاح!`), W / 2, ty + 109, 13, CHAR, 'center', false, 900); ctx.globalAlpha = 1; }
+  // district card
+  const c = B.card, unl = isUnlocked(D);
+  ctx.fillStyle = 'rgba(23,23,25,.6)'; roundRect(c.x, c.y, c.w, c.h, 20); ctx.fill(); ctx.strokeStyle = 'rgba(255,255,255,.3)'; ctx.lineWidth = 1.5; ctx.stroke();
+  txt(`${unl ? '📍' : '🔒'} ${L(D.en, D.ar)}`, W / 2, c.y + 26, 22, '#fff', 'center', false, 900);
+  txt(unl ? L(`Best ${bestOf(D.k)} floors · EGP ${D.price}M / floor`, `أفضل ${bestOf(D.k)} دور · ${D.price} مليون للدور`) : L(`Build ${D.unlock} floors to unlock`, `ابني ${D.unlock} دور عشان تفتحها`), W / 2, c.y + 54, 14, unl ? '#ffd166' : 'rgba(255,255,255,.7)', 'center', false, 700);
+  for (let i = 0; i < DISTRICTS.length; i++) { ctx.fillStyle = i === dIdx ? '#fff' : 'rgba(255,255,255,.35)'; ctx.beginPath(); ctx.arc(W / 2 - 24 + i * 16, c.y + c.h + 9, 3.5, 0, 7); ctx.fill(); }
+  glassBtn(B.dprev, '‹', { size: 32 }); glassBtn(B.dnext, '›', { size: 32 });
+  bigBtn(B.play, unl ? L('▶  BUILD!', '▶  يلا نبني!') : '🔒', RED_A, RED, { pulse: unl, alpha: unl ? 1 : 0.6 });
+  // skins
+  const s = SKINS[skinView], own = owned.has(s.k), eq = skinView === skinIdx;
+  glassBtn(B.skin, own ? `${L(s.en, s.ar)}${eq ? ' ✓' : ''}` : `${L(s.en, s.ar)} · 🔑 ${s.cost}`, { size: 16, active: eq, color: own ? '#fff' : (keysTotal >= s.cost ? '#6cf08a' : 'rgba(255,255,255,.6)') });
+  glassBtn(B.sprev, '‹', { size: 28 }); glassBtn(B.snext, '›', { size: 28 });
+  txt(T('Space / tap to drop · ←→ district · L language', 'Tap anywhere to drop the floor'), W / 2, H - safeBottom - 30, 13, 'rgba(255,255,255,.75)', 'center', true, 700);
+  if (bubble) drawBubble(W / 2 + 40, B.redi.y + 20);
+}
+function drawOver() {
+  ctx.fillStyle = 'rgba(10,10,14,.6)'; ctx.fillRect(0, 0, W, H);
+  const p = B.panel, k = Math.min(1, overTimer / 20), e = 1 - Math.pow(1 - k, 3);
+  ctx.save(); ctx.translate(0, (1 - e) * 80); ctx.globalAlpha = e;
+  ctx.fillStyle = 'rgba(255,255,255,.96)'; roundRect(p.x, p.y, p.w, p.h, 28); ctx.fill();
+  ctx.fillStyle = RED; roundRect(p.x, p.y, p.w, 8, 4); ctx.fill();
+  const c = count();
+  drawRedi(W / 2, p.y + 10, 0.42, { mood: redi.mood, squash: redi.squash, lookX: 0, lookY: 0.3, blink: redi.blink > 0, talk: redi.talk, skin: SKINS[skinIdx].k });
+  txt(newRecord ? L('🏆 NEW RECORD!', '🏆 رقم قياسي جديد!') : L('TOWER SOLD!', 'البرج اتباع!'), W / 2, p.y + 44, 26, newRecord ? '#e8a90c' : RED, 'center', false, 900);
+  txt(String(c), W / 2, p.y + 98, 60, CHAR, 'center', false, 900);
+  txt(L(`floors · ${(c * M_PER_FLOOR).toFixed(0)} m tall`, `دور · ارتفاع ${(c * M_PER_FLOOR).toFixed(0)} م`), W / 2, p.y + 136, 15, '#555', 'center', false, 700);
+  const stats = [[`EGP ${value.toFixed(1)}M`, L('tower value', 'قيمة البرج')], [`${perfects}`, L('perfects', 'مظبوط')], [`+${keysRun} 🔑`, L('keys', 'مفاتيح')], [`${best}`, L('best', 'الأفضل')]];
+  stats.forEach(([v, l], i) => { const x = p.x + 30 + i * ((p.w - 60) / 4) + (p.w - 60) / 8; txt(v, x, p.y + 172, 15, CHAR, 'center', false, 900); txt(l, x, p.y + 192, 11, '#777', 'center', false, 700); });
+  ctx.restore();
+  if (overTimer > 20) {
+    bigBtn(B.again, L('↻  PLAY AGAIN', '↻  العب تاني'), RED_A, RED, { pulse: true, alpha: overTimer > 40 ? 1 : 0.5 });
+    ctx.fillStyle = 'rgba(23,23,25,.08)'; roundRect(B.change.x, B.change.y, B.change.w, B.change.h, 16); ctx.fill();
+    txt(L('Change district', 'غيّر المنطقة'), W / 2, B.change.y + B.change.h / 2, 16, CHAR, 'center', false, 800);
+  }
+  if (bubble) drawBubble(W / 2 + 50, p.y - 70);
+}
+function draw() {
+  if (state === 'title') { drawTitle(); return; }
+  drawWorld();
+  drawHUD();
+  if (paused) {
+    ctx.fillStyle = 'rgba(10,10,14,.65)'; ctx.fillRect(0, 0, W, H);
+    txt(L('PAUSED', 'استراحة'), W / 2, H / 2 - 100, 40, '#fff', 'center', true);
+    bigBtn(B.resume, L('▶  RESUME', '▶  كمّل'), RED_A, RED);
+    glassBtn(B.psnd, soundOn ? L('🔊 Sound', '🔊 الصوت') : L('🔇 Sound', '🔇 الصوت'), { size: 16 });
+    glassBtn(B.pmus, L('🎵 Music', '🎵 الموسيقى'), { size: 16, alpha: musicOn ? 1 : 0.45 });
+    glassBtn(B.quit, L('Quit to menu', 'القائمة الرئيسية'), { size: 16 });
+  }
+  if (state === 'over') drawOver();
+}
+
+refit();
+requestAnimationFrame(loop);
+try { if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) {}
+</script>
+</body>
+</html>
