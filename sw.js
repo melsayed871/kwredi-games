@@ -1,6 +1,6 @@
 // Network first (players always get the newest version when online), cache as offline fallback.
 // Bump the version on every release.
-const CACHE = 'sky-tower-v2';
+const CACHE = 'sky-tower-v4';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];  // voice clips are cached on first play
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', e => {

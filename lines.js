@@ -1,0 +1,70 @@
+// Every line KWREDi says in the games, in English and Egyptian Arabic.
+// rec: one of KWREDi's original recordings (voice/<lang>/<rec>.mp3), per language.
+// Lines without rec are recorded with Gemini TTS by scripts/make_voices.mjs into voice/<lang>/game/<key>.mp3;
+// the game plays a clip only when voice/manifest.json says it was recorded from exactly this text.
+window.KW_LINES = {
+  // ---- original KWREDi recordings ----
+  hi:      { rec: 'hi', en: "Hi, I'm KWREDi!", ar: 'أهلاً، أنا كي دبليو ريدي!' },
+  hello:   { rec: 'greeting.default', en: "Hi, I'm KWREDi. What are we looking for today?", ar: 'أهلاً، أنا كي دبليو ريدي. بندوّر على إيه النهارده؟' },
+  tickle:  { rec: 'fun.0', en: 'Hehe, that tickles!', ar: 'هيهي، ده بيزغزغ!' },
+  boop:    { rec: 'fun.1', en: "Boop! Now let's find your home.", ar: 'بوب! يلا نلاقي بيتك.' },
+  curious: { rec: 'fun.2', en: 'Small character, big curiosity.', ar: 'صغير آه، بس فضولي جدًا.' },
+  eyes:    { rec: 'fun.3', en: 'All eyes on your next home.', ar: 'كلّي عيون على بيتك الجاي.' },
+  home:    { rec: { en: 'fun.4' }, en: 'Intelligence has a new home.', ar: 'الذكاء لقى بيت جديد.' },
+  always:  { rec: 'fun.5', en: 'Always curious. Always evolving. Always KWREDi.', ar: 'دايمًا بيسأل. دايمًا بيتعلّم. دايمًا جاهز.' },
+  again:   { rec: 'again', en: 'Back on top! Shall we keep looking?', ar: 'رجعنا لفوق! نكمّل؟' },
+  cheer:   { rec: 'cheer', en: 'Found some! Take a look.', ar: 'لقينا حاجات حلوة! يلا نشوفها.' },
+  invest:  { rec: 'greeting.investment', en: 'Ready to explore your next investment?', ar: 'نشوف استثمارك الجاي؟' },
+
+  // ---- Sky Tower ----
+  streak:  { en: 'Perfect streak! Watch it grow!', ar: 'سلسلة مظبوطة! شوف الدور بيكبر!' },
+  yes0:    { en: 'Yes!', ar: 'أيوه!' },
+  yes1:    { en: 'Nailed it!', ar: 'جامد!' },
+  yes2:    { en: 'So clean!', ar: 'نضيف!' },
+  yes3:    { en: 'Wow!', ar: 'واو!' },
+  careful0:{ en: 'Whoa, careful!', ar: 'حاسب! حاسب!' },
+  careful1:{ en: 'Eek! Too close!', ar: 'يا ساتر! قربت!' },
+  careful2:{ en: 'Hold steady!', ar: 'ثبّت إيدك!' },
+  oops0:   { en: 'Oops! Floor gone!', ar: 'يا خبر! الدور وقع!' },
+  oops1:   { en: 'Noooo! My floor!', ar: 'لاااا! الدور بتاعي!' },
+  oops2:   { en: 'Uh-oh, down it goes!', ar: 'أوبس، نزل خالص!' },
+  mega:    { en: 'Mega floor! Room to grow!', ar: 'دور ميجا! مساحة أكبر!' },
+  pin:     { en: 'Pin point! Three perfect drops!', ar: 'دبوس الدقة! تلات مرات مظبوط!' },
+  slow:    { en: 'Let me take a closer look.', ar: 'خليني أبص كويس.' },
+  lm0:     { en: 'Taller than the Great Pyramid! Plus ten keys!', ar: 'أعلى من الهرم الأكبر! عشرة مفاتيح زيادة!' },
+  lm1:     { en: 'Taller than Cairo Tower! Plus ten keys!', ar: 'أعلى من برج القاهرة! عشرة مفاتيح زيادة!' },
+  lm2:     { en: 'Taller than the Iconic Tower! Plus ten keys!', ar: 'أعلى من البرج الأيقوني! عشرة مفاتيح زيادة!' },
+  lm3:     { en: 'Taller than Burj Khalifa! Unbelievable!', ar: 'أعلى من برج خليفة! مش مصدق!' },
+  near:    { en: 'Just three floors to beat your record!', ar: 'فاضل تلات أدوار وتكسر رقمك!' },
+  record:  { en: 'What a tower! New record!', ar: 'إيه البرج ده! رقم قياسي!' },
+  locked:  { en: 'Build more floors to unlock this district!', ar: 'ابني أدوار أكتر عشان تفتح المنطقة دي!' },
+  skinNew: { en: 'New look! Do I look rich?', ar: 'لوك جديد! شكلي غني؟' },
+  needKeys:{ en: 'I need more keys for that one!', ar: 'محتاج مفاتيح أكتر للوك ده!' },
+
+  // ---- Compound Builder ----
+  c_start: { en: "Let's build a whole compound!", ar: 'يلا نبني كمبوند كامل!' },
+  c_villa: { en: 'Villa time! Two floors and a garden.', ar: 'وقت الفيلا! دورين وجنينة.' },
+  c_town:  { en: 'A townhouse! It is narrow, so be careful.', ar: 'تاون هاوس! ضيق، خلي بالك.' },
+  c_twin:  { en: 'Twin house! Two homes in one.', ar: 'توين هاوس! بيتين في بيت.' },
+  c_apt:   { en: 'Apartment building! Five floors to go.', ar: 'عمارة سكنية! خمس أدوار.' },
+  c_sold0: { en: 'Sold! Happy owners!', ar: 'اتباع! أصحابه مبسوطين!' },
+  c_sold1: { en: 'Sold in a minute!', ar: 'اتباع في دقيقة!' },
+  c_sold2: { en: 'Another one sold!', ar: 'واحد كمان اتباع!' },
+  c_record:{ en: 'Best compound ever! New record!', ar: 'أحلى كمبوند! رقم قياسي!' },
+
+  // ---- Home Setup ----
+  f_start: { en: 'Help me set up this apartment! Swipe each item to its room.', ar: 'ساعدني نجهز الشقة! اسحب كل حاجة لأوضتها.' },
+  f_wrong0:{ en: "That doesn't go there!", ar: 'دي مش مكانها!' },
+  f_wrong1:{ en: 'Hmm, wrong room!', ar: 'لا لا، أوضة غلط!' },
+  f_slow:  { en: 'Too slow! Quick, quick!', ar: 'اتأخرنا! بسرعة بسرعة!' },
+  f_done:  { en: 'Apartment ready! The family is moving in!', ar: 'الشقة جاهزة! العيلة جاية تسكن!' },
+  f_new:   { en: 'New apartment, new layout. Look closely!', ar: 'شقة جديدة وتقسيمة جديدة. ركّز!' },
+  f_record:{ en: 'Interior designer of the year! New record!', ar: 'أحسن مصمم ديكور! رقم قياسي!' },
+
+  // ---- Christmas ----
+  x_hi:    { en: 'Ho ho home! Merry Christmas from KWREDi!', ar: 'هو هو! كريسماس سعيد من كي دبليو ريدي!' },
+  x_on:    { en: 'Christmas mode on! Let it snow!', ar: 'وضع الكريسماس شغال! يلا تلج!' },
+  x_off:   { en: 'Back to sunny days!', ar: 'رجعنا للشمس!' },
+  x_go:    { en: 'Merry building! Let us go!', ar: 'بناء سعيد! يلا بينا!' },
+  x_gift:  { en: 'A Christmas gift! Thank you!', ar: 'هدية الكريسماس! شكرًا!' },
+};
