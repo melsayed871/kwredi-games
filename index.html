@@ -43,16 +43,16 @@ addEventListener('error', e => {
   document.body.append(b);
 }, true);
 </script>
-<script src="lines.js?v=11"></script>
-<script src="sound.js?v=11"></script>
-<script src="hearts.js?v=11"></script>
-<script src="arcade.js?v=11"></script>
-<script src="look.js?v=11"></script>
-<script src="howto.js?v=11"></script>
-<script src="home.js?v=11"></script>
-<script src="hunt.js?v=11"></script>
-<script src="players.js?v=11"></script>
-<script src="board.js?v=11"></script>
+<script src="lines.js?v=12"></script>
+<script src="sound.js?v=12"></script>
+<script src="hearts.js?v=12"></script>
+<script src="arcade.js?v=12"></script>
+<script src="look.js?v=12"></script>
+<script src="howto.js?v=12"></script>
+<script src="home.js?v=12"></script>
+<script src="hunt.js?v=12"></script>
+<script src="players.js?v=12"></script>
+<script src="board.js?v=12"></script>
 <script>
 'use strict';
 // ===================== PLATFORM LAYER =====================
@@ -1419,7 +1419,7 @@ function bossDown(b) {
   else { mz.score += pts; mz.orbs = []; for (let i = 0; i < 9; i++) mzDrop(b.x, b.y, 'coin'); mzDrop(b.x, b.y, 'pw', randPower()); }
   if (mode === 'hunt') levelClear(hz.level);   // and it rains coins (hunt.js)
   addKeys(20); keysRun += 20; gainHeart(1); mEvent('boss');
-  addPop(mode === 'hunt' ? W / 2 : b.x, b.y - 80, `${L('BOSS DOWN!', 'الوحش وقع!')} +${pts}`, '#ffd166', 28);
+  addPop(mode === 'hunt' ? W / 2 : b.x, b.y + (mode === 'hunt' ? 110 : -80), `${L('BOSS DOWN!', 'الوحش وقع!')} +${pts}`, '#ffd166', 28);
   for (let i = 0; i < 70; i++) spark(b.x, b.y, ['#ffd166', RED_A, '#fff', '#c9b6ff'][i % 4], i % 2 ? 'confetti' : 'star');
   FX.bossDown(); setMood('party', 150); say('b_win', true);
   banner = { text: L('Boss down! +20 🔑 +1 ❤️', 'الوحش وقع! +٢٠ 🔑 +١ ❤️'), icon: '🏆', t: 110 };
