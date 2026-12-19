@@ -80,9 +80,6 @@ window.KW_LINES = {
   g_zap:   { en: 'Ghost gone! This home is safe.', ar: 'الشبح مشي! البيت بقى أمان.' },
 
   // ---- Bosses, Key Maze and KWREDi's funny endings ----
-  b_land:  { en: 'The Ghost Landlord wants his rent! Zap him!', ar: 'الشبح صاحب العمارة عايز الإيجار! اضربه!' },
-  b_storm: { en: 'A storm ghost! Watch out for lightning!', ar: 'شبح العاصفة! خلي بالك من البرق!' },
-  b_wreck: { en: 'The Wrecking Ghost is dropping bricks! Dodge!', ar: 'شبح الهدّ بيرمي طوب! اهرب!' },
   b_win:   { en: 'Boss down! The neighborhood is safe!', ar: 'الوحش وقع! الحي بقى أمان!' },
   h_time:  { en: 'Hurry, the family is waiting!', ar: 'بسرعة، العيلة مستنية!' },
   m_start: { en: "The keys are hidden in this maze. Let's find them all!", ar: 'المفاتيح مستخبية في المتاهة. يلا نلاقيهم كلهم!' },
@@ -100,7 +97,7 @@ window.KW_LINES = {
   q_tower:   { en: 'Sky Tower: tap to drop each floor right on top. Perfect drops build your combo!', ar: 'برج السما: دوس عشان تنزّل الدور فوق اللي تحته بالظبط. كل نزلة مظبوطة تكبّر الكومبو!' },
   q_compound:{ en: 'Compound: swipe to steer the crane, tap to drop, and sell every home!', ar: 'الكمبوند: اسحب عشان تحرّك الونش، ودوس عشان تنزّل، وبيع كل البيوت!' },
   q_furnish: { en: 'Home Setup: swipe each item to its room before the time runs out!', ar: 'جهّز الشقة: اسحب كل حاجة لأوضتها قبل ما الوقت يخلص!' },
-  q_hunt:    { en: 'Home Hunt: drag me under the home the family wants, and zap the ghosts!', ar: 'دوّر على بيتك: حرّكني تحت البيت اللي العيلة عايزاه، واضرب الأشباح!' },
+  q_hunt:    { en: 'Home Hunt: drag me under the homes with the star, and stay away from the ghosts!', ar: 'دوّر على بيتك: حرّكني تحت البيوت اللي عليها نجمة، وابعد عن الأشباح!' },
   q_maze:    { en: 'Key Maze: swipe to run, tap to dash, grab every key and beat the boss!', ar: 'متاهة المفاتيح: اسحب عشان أجري، ودوس عشان أنطلق، ولمّ كل المفاتيح واهزم الوحش!' },
   q_combo:   { en: 'Keep your combo going for a rampage! Smash piñatas and grab the powers!', ar: 'خلّي الكومبو شغال وادخل في الهيجان! كسّر البينياتا ولمّ القوى!' },
   q_end:     { en: 'How far can you get? Play free, right now!', ar: 'هتوصل لفين؟ العب ببلاش دلوقتي!' },

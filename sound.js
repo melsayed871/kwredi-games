@@ -155,6 +155,7 @@ const FX = {
   coins(n = 6) { for (let i = 0; i < n; i++) { const m = 84 + PENTA[Math.floor(Math.random() * 5)] + (Math.random() < 0.4 ? 12 : 0); ping(mtof(m), 0.1, 0.05, { type: 'triangle', delay: 0.05 + i * 0.055, verb: 0.5 }); } },
   key() { bell(84, 0.09, 0, 0.3); bell(91, 0.07, 0.07, 0.4); buzz(10); },
   power() { hiss(0.25, 0.06, 1200, 6000, { attack: 0.1 }); [0, 4, 7, 12].forEach((s, i) => bell(74 + s, 0.08, i * 0.06)); buzz([18, 30, 18, 30, 18]); },
+  heartLost() { hiss(0.1, 0.24, 5200, 1500, { q: 1.2 }); ping(1900, 0.07, 0.06, { type: 'square', to: 900, lp: 5000 }); ping(440, 0.4, 0.13, { type: 'triangle', to: 120, delay: 0.05, verb: 0.4 }); thump(0.35, 120, 40, 0.26, 0.05); buzz([50, 30, 90]); },
   heart() { [0, 5, 12].forEach((s, i) => bell(76 + s, 0.09, i * 0.08, 0.45)); },
   shield() { ping(220, 0.35, 0.1, { type: 'triangle', to: 880, verb: 0.8 }); ping(330, 0.35, 0.07, { to: 1320, verb: 0.8 }); bell(88, 0.06, 0.25); },
   shieldHit() { bell(79, 0.1); bell(86, 0.07, 0.03); hiss(0.1, 0.08, 5000, 2000); buzz(20); },

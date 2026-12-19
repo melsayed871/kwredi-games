@@ -211,7 +211,7 @@ function drawCalls() {
 /** Key Maze and Home Hunt: three stars land when a level is finished. */
 function drawClearCard() {
   const c = clearS; if (!c) return;
-  const k = Math.min(1, c.t / 16), e = 1 - Math.pow(1 - k, 3), w = 320, h = 214, cy = mode === 'hunt' ? Math.min(H - safeBottom - 250, H * 0.63) : H * 0.46;
+  const k = Math.min(1, c.t / 16), e = 1 - Math.pow(1 - k, 3), w = 320, h = 214, cy = mode === 'hunt' ? Math.min(H - safeBottom - 230, H * 0.66) : H * 0.46;
   ctx.save(); const out = Math.max(0, (c.t - 164) / 14); ctx.translate(W / 2, cy + (1 - e) * 260 - out * 40); ctx.globalAlpha = e * (1 - Math.min(1, out));
   ctx.fillStyle = 'rgba(0,0,0,.32)'; roundRect(-w / 2 + 4, -h / 2 + 16, w, h, 30); ctx.fill(); ctx.fillStyle = '#c9ccda'; roundRect(-w / 2, -h / 2 + 9, w, h, 30); ctx.fill(); ctx.fillStyle = '#fff'; roundRect(-w / 2, -h / 2, w, h, 30); ctx.fill();
   txt(L(`LEVEL ${c.lv} CLEAR!`, `مرحلة ${c.lv} خلصت!`), 0, h / 2 - 96, 24, RED, 'center', false, 700);
@@ -298,16 +298,15 @@ function drawHUD() {
   else { unit = L('PTS', 'نقطة'); line = fz.rush ? L('Moving truck rush!', 'سباق عربية العفش!') : L(`Home ${fz.apt} · ${fz.done}/${fz.need}`, `بيت ${fz.apt} · ${fz.done}/${fz.need}`); }
   const big = String(Math.round(scoreShown)), bs = big.length > 5 ? 24 : 30; ctx.save(); ctx.translate(22, top + 24); const ps = 1 + scorePop * 0.16; ctx.scale(ps, ps); txt(big, 0, 2, bs, 'rgba(0,0,0,.45)', 'left', false, 700); txt(big, 0, 0, bs, scorePop > 0.3 ? '#ffe48a' : '#fff', 'left', false, 700); ctx.restore();
   const ux = 28 + textW(big, bs) * (1 + scorePop * 0.16); fitTxt(unit, ux, top + 27, 12, 164 - ux, 'rgba(255,255,255,.8)', 'left', false, 600); fitTxt(line, 22, top + 47, 13, 142, '#ffd166', 'left', false, 600);
-  const nH = Math.max(START_HEARTS, hearts), sp = Math.min(24, 124 / (nH - 1)), low = hearts === 1 ? 1 + Math.max(0, Math.sin(frames * 0.19)) * 0.35 : 1, hs = Math.min(1, sp / 22) * (1 + (heartFx > 0 ? Math.sin(heartFx * 0.5) * 0.2 : 0));
-  for (let i = 0; i < nH; i++) heart(W - 144 + i * sp, top + 22, hs * (i === 0 ? low : 1), i < hearts);
+  drawHearts();
   txt(`🔑 ${keysTotal}`, W - 24, top + 46, 14, '#6cf08a', 'right', false, 700);
   glassBtn(B.pause, '❚❚', { size: 15 }); glassBtn(B.cam, '📸', { size: 17 });
-  drawRival(safeTop + 57); drawGoals(top + 68);
-  let py = top + 102;
-  if (mode === 'hunt') { if (hz.boss && !hz.boss.dead) drawBossBar(py, hz.boss); else if (!hz.party && !hz.boss) drawWish(py); py += 70; }
+  drawRival(safeTop + 57); if (mode !== 'hunt') drawGoals(top + 68);
+  let py = top + (mode === 'hunt' ? 82 : 102);
+  if (mode === 'hunt') { if (hz.boss && !hz.boss.dead) drawBossBar(py, hz.boss); else if (!hz.party && !hz.boss) drawWish(py); drawHuntFly(py); py += 88; }
   if (mode === 'maze' && mz.boss && !mz.boss.dead) { drawBossBar(py, mz.boss); py += 70; }
-  const ry = py + 19, timed = (mode === 'hunt' && !hz.party && !(hz.boss && hz.boss.dead)) || (mode === 'maze' && !mz.won);
-  if (timed) timerPill(62, ry, mode === 'hunt' ? hz.time : mz.time);
+  const ry = py + 19, timed = mode === 'maze' && !mz.won;
+  if (timed) timerPill(62, ry, mz.time);
   drawWeaponChip(timed ? 136 : 30, ry - 2); drawCombo(W / 2, ry); drawPowerRow(ry);
   if (mode === 'tower') {
     const c = count(), nextLm = LANDMARKS.find(l => l.f > c), goal = (best > c && (!nextLm || best < nextLm.f)) ? { f: best, name: L('your record', 'رقمك القياسي'), icon: '🏆' } : nextLm ? { f: nextLm.f, name: L(nextLm.en, nextLm.ar), icon: nextLm.icon } : null;
@@ -316,13 +315,14 @@ function drawHUD() {
     const c = building ? proj.floors : count();
     progressBar(c / proj.floors, `${L(proj.en, proj.ar)} · ${c}/${proj.floors} ${L('floors', 'دور')}  ·  ${T(L('← → steer · Space drops', '← → توجيه · Space إنزال'), L('↔ swipe to steer · tap drops', '↔ اسحب للتوجيه · دوس للإنزال'))}`);
   } else if (mode === 'maze') progressBar(mz.door ? 1 : mz.got / mz.total, mz.door ? L('🏡 The door is open! Run to the house', '🏡 الباب اتفتح! اجري على البيت') : mz.boss ? L('👻 Beat the Maze Keeper to open the door', '👻 اهزم حارس المتاهة عشان الباب يفتح') : `🔑 ${mz.got}/${mz.total}  ·  ${T(L('Arrows run · Space dash', 'الأسهم للجري · Space اندفاع'), L('Swipe to run · tap to dash', 'اسحب للجري · دوس للاندفاع'))}`);
-  else if (mode === 'hunt') txt(T(L('← → move  ·  ↑ or F zaps ghosts', '← → اتحرك  ·  ↑ أو F تضرب الأشباح'), L('Drag to move  ·  tap a ghost to zap it', 'اسحب عشان تتحرك  ·  دوس على الشبح')), W / 2, H - safeBottom - 12, 12, 'rgba(255,255,255,.85)', 'center', true, 600);
+  else if (mode === 'hunt' && hz.level < 3) txt(T(L('Move the mouse, or hold ← →', 'حرّك الماوس، أو دوس ← →'), L('Drag anywhere to move', 'اسحب في أي حتة عشان تتحرك')), W / 2, H - safeBottom - 12, 13, 'rgba(255,255,255,.9)', 'center', true, 600);
   drawEdges(); drawBanner(); drawClearCard(); drawCalls();
   for (const p of pops) if (p.scr) { ctx.globalAlpha = 1 - p.life / 60; fitTxt(p.text, p.x, p.y, p.size, W - 30, p.color, 'center', true); } ctx.globalAlpha = 1;
   if (flash > 0) { ctx.fillStyle = `rgba(255,255,255,${flash / 40})`; ctx.fillRect(0, 0, W, H); }
 }
 /** Danger and power glow around the screen edge. */
 function drawEdges() {
+  drawHurtGlow();
   let c = null, a = 0; for (const k in PWR) if (isOn(k)) { c = PWR[k].c; a = 0.3 * Math.min(1, pw[k] / 60); }
   if (hearts === 1 && state === 'play' && !death) { c = '#ff1030'; a = 0.2 + 0.25 * Math.max(0, Math.sin(frames * 0.19)); }
   if (!c || a <= 0) return;
@@ -422,7 +422,7 @@ function drawTitle() {
   // second row: district, start level, or how to control this game
   const sb = B.sub, unl = mode !== 'tower' || isUnlocked(D), pick = CHECK[mode] && checkpoints(mode).length > 1;
   if (mode === 'tower' || pick) { glassBtn(sb, mode === 'tower' ? `${unl ? '📍' : '🔒'} ${L(D.en, D.ar)}${unl ? '' : ` · ${D.unlock}`}` : L(`🏁 Start at level ${startLevelOf(mode)}`, `🏁 ابدأ من مرحلة ${startLevelOf(mode)}`), { size: 16 }); glassBtn(B.dprev, '‹', { size: 24 }); glassBtn(B.dnext, '›', { size: 24 }); }
-  else { const ht = mode === 'compound' ? T(L('← → steer · Space drops', '← → توجيه · Space إنزال'), L('Swipe ↔ to steer · tap to drop', 'اسحب ↔ للتوجيه · دوس للإنزال')) : mode === 'hunt' ? T(L('← → move · ↑ zaps ghosts', '← → اتحرك · ↑ اضرب الأشباح'), L('Drag to move · tap ghosts', 'اسحب للحركة · دوس على الأشباح')) : mode === 'maze' ? T(L('Arrows run · Space dash · auto-fire', 'الأسهم للجري · Space اندفاع'), L('Swipe to run · tap to dash', 'اسحب للجري · دوس للاندفاع')) : T(L('Arrow keys → the right room', 'الأسهم → الأوضة الصح'), L('Swipe each item to its room', 'اسحب كل حاجة لأوضتها')), hw = Math.min(W - 40, textW(ht, 15, 600) + 30); ctx.fillStyle = 'rgba(20,20,32,.55)'; roundRect(W / 2 - hw / 2, sb.y + 4, hw, 34, 17); ctx.fill(); fitTxt(ht, W / 2, sb.y + 21, 15, hw - 20, '#fff', 'center', false, 600); }
+  else { const ht = mode === 'compound' ? T(L('← → steer · Space drops', '← → توجيه · Space إنزال'), L('Swipe ↔ to steer · tap to drop', 'اسحب ↔ للتوجيه · دوس للإنزال')) : mode === 'hunt' ? T(L('Move the mouse, or hold ← →', 'حرّك الماوس، أو دوس ← →'), L('Drag left and right. That is all!', 'اسحب يمين وشمال. بس كده!')) : mode === 'maze' ? T(L('Arrows run · Space dash · auto-fire', 'الأسهم للجري · Space اندفاع'), L('Swipe to run · tap to dash', 'اسحب للجري · دوس للاندفاع')) : T(L('Arrow keys → the right room', 'الأسهم → الأوضة الصح'), L('Swipe each item to its room', 'اسحب كل حاجة لأوضتها')), hw = Math.min(W - 40, textW(ht, 15, 600) + 30); ctx.fillStyle = 'rgba(20,20,32,.55)'; roundRect(W / 2 - hw / 2, sb.y + 4, hw, 34, 17); ctx.fill(); fitTxt(ht, W / 2, sb.y + 21, 15, hw - 20, '#fff', 'center', false, 600); }
   bigBtn(B.play, unl ? L('PLAY', 'يلا نلعب') + '  ▶' : '🔒', RED_A, RED, { pulse: unl, alpha: unl ? 1 : 0.6, size: 31, depth: 12 });
   const s = SKINS[skinView], own = owned.has(s.k), eq = skinView === skinIdx;
   glassBtn(B.skin, own ? `👕 ${L(s.en, s.ar)}${eq ? '  ✓' : ''}` : s.streak ? `⭐ ${L(s.en, s.ar)} · 🔥 7` : `👕 ${L(s.en, s.ar)} · 🔑 ${s.cost}`, { size: 16, active: eq, color: own ? null : (keysTotal >= s.cost ? '#6cf08a' : 'rgba(255,255,255,.7)') });

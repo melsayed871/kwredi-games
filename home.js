@@ -98,7 +98,7 @@ function furnishInput(dir, pt) {
   if (it.rush) { combo = 0; sfx.miss(); return; }
   fz.miss++; if (!it.junk) furnishBack(it);
   if (isOn('shield')) { FX.shieldHit(); addPop(W / 2, B.hub.y - 6, L('SHIELD!', 'الدرع!'), PWR.shield.c, 22, true); return; }
-  combo = 0; hearts--; sfx.miss(); gEvent('hit');
+  combo = 0; if (!loseHeart('splat', it.junk ? '' : L('WRONG ROOM!', 'أوضة غلط!'), true)) sfx.miss();
   if (it.junk) addPop(r.x + r.w / 2, r.y + r.h * 0.4, L('EWW! Junk!', 'إيه القرف ده!'), '#ff8a3d', 24, true); else say('f_wrong' + (hearts % 2 + 2) % 2, true);
 }
 /** A piece that missed its room comes round again a little later. */
@@ -127,8 +127,8 @@ function furnishLand(f) {
 }
 /** The home is finished: stars, keys, and a family moves in. */
 function furnishDone() {
-  const av = fz.speed / fz.need, stars = fz.miss === 0 && av > 0.5 ? 3 : fz.miss <= 1 ? 2 : 1, keys = 3 + fz.apt + stars * 2, homes = +(store.get('kst-homes') || 0) + 1, pts = 50 * Math.min(fz.apt, 8) * stars, heal = fz.apt < 3 || stars > 2;
-  store.set('kst-homes', homes); addKeys(keys); keysRun += keys; fz.score += pts; if (heal) gainHeart(1); mEvent('f_aptsRun', fz.apt);
+  const av = fz.speed / fz.need, stars = fz.miss === 0 && av > 0.5 ? 3 : fz.miss <= 1 ? 2 : 1, keys = 3 + fz.apt + stars * 2, homes = +(store.get('kst-homes') || 0) + 1, pts = 50 * Math.min(fz.apt, 8) * stars, heal = homeHeart(stars === 3);
+  store.set('kst-homes', homes); addKeys(keys); keysRun += keys; fz.score += pts; mEvent('f_aptsRun', fz.apt);
   sfx.record(); setMood('party', 120); say('f_done', true); fz.item = null; fz.newApt = 190;
   const gift = homes % 10 === 0; if (gift) { player().boxes++; savePlayer(); }
   fz.family = { t: 0, who: homeOf(fz.apt).e, stars, keys, pts, heal, homes, gift, rush: fz.apt % 3 === 0, next: fz.apt % 3 === 0 ? 'rush' : twistOf(fz.apt + 1) };
@@ -172,7 +172,7 @@ function updateFurnish() {
   if (it.junk) { combo = 0; FX.oops(); addPop(W / 2, B.hub.y - 6, L('Too slow! Combo lost', 'اتأخرت! الكومبو راح'), '#ff8a3d', 20, true); return; }
   fz.miss++; furnishBack(it);
   if (isOn('shield')) { FX.shieldHit(); return; }
-  combo = 0; hearts--; sfx.miss(); gEvent('hit'); setMood('sad', 60); say('f_slow', true); fz.lateKill = hearts <= 0;
+  combo = 0; if (!loseHeart('time', L('TOO SLOW!', 'اتأخرت!'), true)) sfx.miss(); say('f_slow', true); fz.lateKill = hearts <= 0;
 }
 
 // ================= Drawing =================
@@ -287,7 +287,7 @@ function drawFurnish() {
     const p = 0.5 + 0.5 * Math.sin(frames * 0.12), ax = d === 'left' ? h.x + 12 - p * 3 : d === 'right' ? h.x + h.w - 12 + p * 3 : hx, ay = d === 'up' ? h.y + 10 - p * 3 : d === 'down' ? h.y + h.h - 9 + p * 3 : h.y + h.h / 2; ctx.globalAlpha = 0.45 + p * 0.45; txt(ARROW[d], ax, ay, 16, xmas ? '#ffd166' : RED, 'center', false, 900); ctx.globalAlpha = 1;
   }
   const rs = Math.min(0.42, h.w / 360, h.h / 620);
-  if (!death) { drawRedi(hx, h.y + h.h - 22, rs, { mood: redi.mood, squash: redi.squash, lookX: redi.lookX, lookY: redi.lookY, yaw: redi.lookX * 0.5, blink: redi.blink > 0, talk: redi.talk, skin: SKINS[skinIdx].k }); drawAura(hx, h.y + h.h - 22 - 78 * rs, 100 * rs); }
+  if (!death) { ctx.globalAlpha = hurtBlink(); drawRedi(hx, h.y + h.h - 22, rs, { mood: redi.mood, squash: redi.squash, lookX: redi.lookX, lookY: redi.lookY, yaw: redi.lookX * 0.5, blink: redi.blink > 0, talk: redi.talk, skin: SKINS[skinIdx].k }); ctx.globalAlpha = 1; drawAura(hx, h.y + h.h - 22 - 78 * rs, 100 * rs); }
   if (fz.pin) { const p = fz.pin, e = Math.min(1, p.t / 14); drawPinata(hx, h.y + 64 - (1 - e) * 160, Math.min(1.25, h.w / 130), p.hit, p.t, p.hp / p.max); ctx.fillStyle = 'rgba(0,0,0,.25)'; roundRect(hx - 48, h.y + 122, 96, 10, 5); ctx.fill(); ctx.fillStyle = '#ff3d7f'; roundRect(hx - 48, h.y + 122, Math.max(4, 96 * p.hp / p.max), 10, 5); ctx.fill(); const q = DIRS[Math.floor(frames / 9) % 4]; txt(T(ARROW[q], '👆'), hx + (q === 'left' ? -56 : q === 'right' ? 56 : 0), h.y + 150 + (q === 'up' ? -8 : 8), 26, RED, 'center', true); }
   else if (!death && !fz.newApt) drawHubItem(hx, h);
   for (const f of fz.flies) {   // pieces on their way to a room

@@ -14,7 +14,7 @@ const PWR = {
 };
 const PWR_TIP = {
   shield: { any: ['Nothing can hurt you', 'مفيش حاجة تقدر تأذيك'] },
-  magnet: { tower: ['Every drop snaps into place', 'كل دور بيلزق مكانه'], compound: ['Every drop snaps into place', 'كل دور بيلزق مكانه'], furnish: ['The right room lights up', 'الأوضة الصح بتنوّر'], hunt: ['The right homes fly to you', 'البيوت الصح بتيجي لك'], maze: ['Keys and coins fly to you', 'المفاتيح والعملات بتيجي لك'] },
+  magnet: { tower: ['Every drop snaps into place', 'كل دور بيلزق مكانه'], compound: ['Every drop snaps into place', 'كل دور بيلزق مكانه'], furnish: ['The right room lights up', 'الأوضة الصح بتنوّر'], hunt: ['The star homes fly to you', 'بيوت النجمة بتيجي لك'], maze: ['Keys and coins fly to you', 'المفاتيح والعملات بتيجي لك'] },
   freeze: { tower: ['The crane slows right down', 'الونش بقى بطيء جدًا'], compound: ['The crane slows right down', 'الونش بقى بطيء جدًا'], furnish: ['The clock stops', 'الوقت وقف'], any: ['Ghosts are ice. Smash them!', 'الأشباح بقت تلج. كسّرها!'] },
   double: { tower: ['Every key ×2', 'كل مفتاح ×٢'], compound: ['Every key ×2', 'كل مفتاح ×٢'], any: ['Every point ×2', 'كل نقطة ×٢'] },
   turbo:  { tower: ['Floors build themselves!', 'الأدوار بتتبني لوحدها!'], compound: ['Floors build themselves!', 'الأدوار بتتبني لوحدها!'], furnish: ['Everything places itself!', 'كل حاجة بتروح مكانها لوحدها!'], hunt: ['Autopilot on!', 'الطيار الآلي شغال!'], maze: ['Run right through ghosts!', 'اجري من جوه الأشباح!'] },
@@ -26,7 +26,7 @@ const building2 = () => mode === 'tower' || mode === 'compound';
 const pwRoom = () => Object.keys(pw).filter(isOn).length < 2;   // new powers wait while two are already running
 
 function randPower() {
-  const opts = Object.keys(PWR).filter(k => k !== lastPw && !(k === 'bomb' && mode === 'furnish'));
+  const opts = (mode === 'hunt' ? ['shield', 'magnet', 'double'] : Object.keys(PWR)).filter(k => k !== lastPw && !(k === 'bomb' && mode === 'furnish'));   // Home Hunt keeps to the three simplest
   return lastPw = opts[Math.floor(Math.random() * opts.length)];
 }
 function powerUp(k) {
@@ -47,8 +47,7 @@ function keyBomb() {
     if (mz.boss && !mz.boss.dead) hitBoss(mz.boss, 8);
   } else if (mode === 'hunt') {
     for (const g of ghosts) if (liveGhost(g)) popGhost(g);
-    for (const it of hz.items) if (it.kind === 'brick') { it.gone = true; huntDrop(it.x, it.y, 'coin'); }
-    const b = curBoss(); if (b) hitBoss(b, 10);
+    if (hz.boss && !hz.boss.dead) hitBoss(hz.boss, 2);
   } else {
     for (const g of ghosts) if (liveGhost(g)) popGhost(g);
     if (cur) cur.w = Math.min(maxW(), cur.w + 30);
@@ -105,20 +104,23 @@ const GOAL = {
   f_fast:   { k: 'add', n: l => 2 + l * 4,  en: n => `${n} fast moves`,        ar: n => `${n} حركات سريعة` },
   f_gold:   { k: 'add', n: () => 1,         en: () => 'Catch a golden item',   ar: () => 'امسك حاجة دهب' },
   nohit:    { k: 'end', n: () => 1,         en: () => 'Take no damage',        ar: () => 'من غير ولا ضربة' },
+  h_find:   { k: 'end', n: () => 1,         en: () => 'Finish the level',      ar: () => 'خلّص المرحلة' },
+  h_all:    { k: 'end', n: () => 1,         en: () => 'Miss no star home',     ar: () => 'متفوّتش ولا بيت عليه نجمة' },
+  h_safe:   { k: 'end', n: () => 1,         en: () => 'Dodge every ghost',     ar: () => 'ابعد عن كل الأشباح' },
   fast:     { k: 'end', n: () => 30,        en: n => `${n}s left at the end`,  ar: n => `خلّص وفاضل ${n} ث` },
 };
 const GOAL_POOL = {
   tower:    ['t_floors', 'perfect', 'xcombo', 'ghost', 'gift', 'power', 'pinata'],
   compound: ['c_soldRun', 'cperf', 'xcombo', 'ghost', 'gift', 'power', 'pinata'],
   furnish:  ['f_item', 'f_fast', 'xcombo', 'f_gold', 'power', 'pinata'],
-  hunt:     ['coin', 'xcombo', 'ghost', 'power', 'pinata', 'nohit'],
+  hunt:     ['h_find', 'h_all', 'h_safe'],   // always the same three, in this order
   maze:     ['ghost', 'coin', 'xcombo', 'power', 'pinata', 'nohit', 'fast'],
 };
 let goals = null, runStars = 0, clearS = null;
 function newGoals(lv) {
   const pool = [...GOAL_POOL[mode]], list = [];
   if (building2() || mode === 'furnish') list.push(pool.shift());   // the first goal always follows the main job
-  while (list.length < 3) list.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+  while (list.length < 3) list.push(pool.splice(mode === 'hunt' ? 0 : Math.floor(Math.random() * pool.length), 1)[0]);
   goals = { lv, hits: 0, t: 0, next: 0, list: list.map(id => { const G = GOAL[id]; return { id, n: G.n(Math.min(lv, 12)), p: 0, done: false, pop: 0 }; }) };
   // Endless games count "max" goals from where you already are.
   if (lv > 1) for (const g of goals.list) if (g.id === 't_floors') g.n = count() + 8 + lv * 2; else if (g.id === 'c_soldRun') g.n = sold + 2; else if (g.id === 'xcombo') g.n = Math.max(Math.min(12, g.n + 1), Math.min(60, combo + 4));
@@ -137,7 +139,7 @@ function gEvent(ev, v = 1) {
 function goalDone(g) {
   g.done = true; g.pop = 2; runStars++; FX.goal();
   addKeys(5); keysRun += 5; addRunScore(200);
-  addPop(W / 2, safeTop + (mode === 'hunt' ? 262 : 196), `⭐ ${goalText(g)}  +5 🔑`, '#ffd166', 18, true);
+  addPop(W / 2, safeTop + 196, `⭐ ${goalText(g)}  +5 🔑`, '#ffd166', 18, true);
   for (let i = 0; i < 18; i++) scrSpark(W / 2, safeTop + 90, ['#ffd166', '#fff', '#5fe08a'][i % 3], 'star', 7);
   if (goals.list.every(x => x.done) && mode !== 'maze' && mode !== 'hunt') goals.next = 100;
 }
@@ -145,19 +147,18 @@ function addRunScore(n) { if (mode === 'maze') mz.score += n; else if (mode === 
 /** Key Maze and Home Hunt: the level is over. Score the stars and show the card. */
 function levelClear(lv, nextName) {
   if (!goals) return;
-  for (const g of goals.list) if (!g.done && GOAL[g.id].k === 'end') {
-    const left = Math.ceil((mode === 'maze' ? mz.time : hz.time) / 60);
-    if (g.id === 'nohit' ? goals.hits === 0 : left >= g.n) { g.done = true; g.p = g.n; runStars++; addRunScore(200); }
-  }
+  const won = { nohit: goals.hits === 0, h_safe: goals.hits === 0, h_find: true, h_all: mode === 'hunt' && hz.missed === 0, fast: mode === 'maze' && Math.ceil(mz.time / 60) >= GOAL.fast.n() };
+  for (const g of goals.list) if (!g.done && won[g.id]) { g.done = true; g.p = g.n; runStars++; addRunScore(200); }
   const stars = goals.list.filter(g => g.done).length;
   clearS = { lv, stars, t: 0, nextName, list: goals.list };
-  if (stars === 3) { addKeys(15); keysRun += 15; gainHeart(1); }
+  if (stars === 3) { addKeys(15); keysRun += 15; }
+  if (mode !== 'hunt') homeHeart(stars === 3); else if (!hz.boss && goals.hits === 0) homeHeart(false);   // Home Hunt: dodge every ghost to win a heart back (a boss gives an extra one)
   const top = maxLevel(mode); if (lv + 1 > top) { store.set('kst-maxlv-' + mode, lv + 1); startLv[mode] = null; }
 }
 
 // ---------- Start from a level you already reached (checkpoints at the start of each world) ----------
-const CHECK = { maze: 2, hunt: 3 };
-const startLv = { maze: null, hunt: null };
+const CHECK = { maze: 2 };
+const startLv = { maze: null };
 const maxLevel = m => Math.max(1, +(store.get('kst-maxlv-' + m) || 1));
 const checkpoints = m => { const out = [], s = CHECK[m]; for (let l = 1; l <= maxLevel(m); l += s) out.push(l); return out; };
 function startLevelOf(m) { if (!CHECK[m]) return 1; const c = checkpoints(m); return c.includes(startLv[m]) ? startLv[m] : c[c.length - 1]; }
@@ -196,8 +197,8 @@ function lootGet(k, p, x, y) {
     const pts = 25 * ptsX(), n = (++coinCount % 3 ? 0 : 1) + (isOn('double') ? 1 : 0);   // every third coin is also a key
     FX.coin(coinChain++); coinChainT = 50; addRunScore(pts); if (n) { addKeys(n); keysRun += n; } gEvent('coin');
     addPop(x, y - 22, `+${pts}`, '#ffd166', 16); for (let i = 0; i < 6; i++) spark(x, y, '#ffd166', 'star');
-  } else if (k === 'heart') { if (!gainHeart(1)) { addRunScore(500); addPop(x, y - 30, '+500', '#ff8fa3', 20); } FX.heart(); }
-  else if (k === 'clock') { if (mode === 'maze') mz.time += 15 * 60; else hz.time += 10 * 60; FX.power(); addPop(x, y - 30, mode === 'maze' ? '+15 ⏰' : '+10 ⏰', '#7fd3ff', 22); }
+  } else if (k === 'heart') gainHeart(1);
+  else if (k === 'clock') { mz.time += 15 * 60; FX.power(); addPop(x, y - 30, '+15 ⏰', '#7fd3ff', 22); }
   else if (k === 'crate') weaponUp();
   else if (k === 'pw') powerUp(p);
 }
@@ -210,7 +211,7 @@ function weaponUp() {
 /** Weapon stats at the current weapon level. */
 const lvWeapon = w => wLvl === 1 ? w : { ...w, cd: w.cd * (1 - 0.17 * (wLvl - 1)), dmg: w.dmg * (1 + 0.35 * (wLvl - 1)), rng: w.rng * (1 + 0.08 * (wLvl - 1)) };
 
-// ================= Piñatas: a different way to smash one in every game =================
+// ================= Piñatas: a different way to smash one in every game but Home Hunt =================
 function pinBurstFx(x, y, scr) {
   FX.burst(); shake = Math.max(shake, 14); punch = 0.09; flash = 6; gEvent('pinata'); setMood('party', 120);
   const cols = ['#ff3d7f', '#ffd166', '#3fa9ff', '#5fe08a', '#b07bff', '#fff'];
@@ -225,18 +226,8 @@ function mzPinHit(p, dmg) {
   for (let i = 0; i < 8; i++) mzDrop(p.x, p.y, 'coin');
   mzDrop(p.x, p.y, 'pw', randPower()); mzDrop(p.x, p.y, Math.random() < 0.5 && hearts < MAX_HEARTS ? 'heart' : 'crate');
 }
-// Home Hunt: bounce it on KWREDi's head three times.
+/** Something pops out and falls (Home Hunt). */
 function huntDrop(x, y, kind, p) { hz.items.push({ kind, p, home: -1, x, x0: x, dx: (Math.random() - 0.5) * 2.6, y, vy: -3.2 - Math.random() * 3, g: 0.15, t: 0, ph: Math.random() * 6, loot: true }); }
-function huntPinBop(it) {
-  if (it.cd > 0) return;
-  it.cd = 14; it.n = (it.n || 0) + 1; it.hit = 10; it.vy = -8.2; it.g = 0.2; it.dx = (it.x0 < W / 2 ? 1 : -1) * (0.6 + Math.random() * 1.2); it.ph = 0; redi.squash = 0.45; FX.bop(it.n);
-  hz.score += 50 * ptsX(); addPop(it.x, it.y - 60, `${it.n}/3`, '#ff8fb6', 26);
-  for (let i = 0; i < 12; i++) spark(it.x, it.y - 20, ['#ff3d7f', '#ffd166', '#3fa9ff'][i % 3], 'confetti');
-  if (it.n < 3) return;
-  it.got = true; pinBurstFx(it.x, it.y - 30); hz.score += 300 * ptsX();
-  for (let i = 0; i < 9; i++) huntDrop(it.x, it.y - 30, 'coin');
-  huntDrop(it.x, it.y - 30, 'pw', randPower()); if (Math.random() < 0.5) huntDrop(it.x, it.y - 30, hearts < MAX_HEARTS ? 'heart' : 'crate');
-}
 // Sky Tower and Compound: it floats by, tap it four times.
 let skyPin = null, skyPinT = 0;
 function updateSkyPin() {

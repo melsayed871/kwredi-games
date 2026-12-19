@@ -21,9 +21,9 @@ const HOW = {
     ['Tap junk to smash it, and swipe like crazy at piñatas!', 'دوس على الكراكيب تكسّرها، واسحب بجنون على البينياتا!'],
   ],
   hunt: [
-    ['Drag KWREDi under the home with the star', 'اسحب ريدي تحت البيت اللي عليه نجمة'],
-    ['Tap a ghost to zap it. Dodge the bricks', 'دوس على الشبح عشان تضربه. وابعد عن الطوب'],
-    ['Catch powers, and bounce the piñata 3 times on your head!', 'امسك القوى، ونطّط البينياتا على راسك ٣ مرات!'],
+    ['Drag KWREDi under the homes with the star', 'اسحب ريدي تحت البيوت اللي عليها نجمة'],
+    ['Stay away from the ghosts. Each one takes a heart', 'ابعد عن الأشباح. كل شبح بياخد قلب'],
+    ['Is it a boss? Keep catching stars to hit him!', 'الشبح الكبير جه؟ كمّل امسك النجوم وهي هتضربه!'],
   ],
   maze: [
     ['Swipe to run and find every key', 'اسحب عشان تجري ولاقي كل المفاتيح'],
@@ -35,13 +35,13 @@ const HOW_KEYS = {   // the same steps, worded for a keyboard
   tower: [['Press Space to drop the floor', 'اضغط Space عشان الدور ينزل'], null, ['Click ghosts, catch gifts and smash piñatas for powers', 'دوس على الأشباح وامسك الهدايا وكسّر البينياتا عشان القوى']],
   compound: [['← → steer the crane, Space drops', '← → توجّه الونش و Space ينزّل'], null, null],
   furnish: [['Press the arrow of the right room', 'اضغط سهم الأوضة الصح'], null, ['Space smashes junk. Hit the arrows like crazy at piñatas!', 'Space بيكسّر الكراكيب. واضرب الأسهم بجنون على البينياتا!']],
-  hunt: [['← → move KWREDi under the home with the star', '← → حرّك ريدي تحت البيت اللي عليه نجمة'], ['Press ↑ to zap a ghost. Dodge the bricks', 'اضغط ↑ عشان تضرب الشبح. وابعد عن الطوب'], null],
+  hunt: [['Move the mouse, or hold ← →. Catch the homes with the star', 'حرّك الماوس أو دوس ← →. وامسك البيوت اللي عليها نجمة'], null, null],
   maze: [['Arrows run. Find every key', 'الأسهم للجري. لاقي كل المفاتيح'], ['Your weapon fires by itself. Space dashes through ghosts!', 'سلاحك بيضرب لوحده. Space يندفع جوه الأشباح!'], null],
 };
 const howSeen = m => store.get('kst-how-' + m) === '1';
 function openHow(m, then) {
   howS = { mode: m, step: 0, t: 0, f: 0, then: then || null }; store.set('kst-how-' + m, '1');
-  FX.whoosh(); say('q_' + m, true);
+  FX.whoosh(); say(m === 'hunt' && !clipPath('q_hunt', lang) ? 'h_start' : 'q_' + m, true);
 }
 function howNext() {
   const h = howS; FX.swish(1);
@@ -113,14 +113,21 @@ const SCENE = {
     } else { const hit = t % 16 < 8, a = Math.floor(t / 16) % 4, d = [[1, 0], [-1, 0], [0, 1], [0, -1]][a]; drawPinata(200, 138, 1.5, hit ? 8 : 0, t); drawHand(200 + d[0] * 46 + 10, 150 + d[1] * 36, hit ? 1 : 0); if (t % 100 > 70) { howBadge('🔑 🔑 🔑', 200, 70, '#ffb020', (t % 100 - 70) / 8); } }
   },
   hunt(step, t) {
-    howSky('#ff9ec0', '#ffe3ec');
+    howSky(step === 2 ? '#3b2a78' : '#ff9ec0', step === 2 ? '#b98be0' : '#ffe3ec');
+    const starHome = (x, y, s = 1.05) => { const g = ctx.createRadialGradient(x, y - 22, 8, x, y - 22, 66); g.addColorStop(0, 'rgba(255,214,90,.85)'); g.addColorStop(1, 'rgba(255,214,90,0)'); ctx.fillStyle = g; ctx.fillRect(x - 66, y - 88, 132, 132); drawMiniHome(HOMES[0], x, y, s); ico('star', x, y - 74, 28); };
+    const mark = (x, c, k) => { ctx.globalAlpha = 0.3 + 0.7 * k; ctx.strokeStyle = c; ctx.lineWidth = 4; ctx.beginPath(); ctx.ellipse(x, 268, 50 - 18 * k, 10 - 3 * k, 0, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; };
+    const me = (x, mood) => drawRedi(x, 266, 0.34, { mood, lookX: 0.5, lookY: -0.8 });
     if (step === 0) {
-      const c = t % 160, k = ease((c - 20) / 60), x = 110 + 170 * k, y = Math.min(214, -20 + c * 2.1); ctx.save(); ctx.globalAlpha = c > 118 ? Math.max(0, 1 - (c - 118) / 10) : 1; ctx.shadowColor = '#ffd166'; ctx.shadowBlur = 24; drawMiniHome(HOMES[0], 280, y, 1.1); ctx.restore(); if (c < 118) ico('star', 322, y - 40, 24); drawMiniHome(HOMES[1], 90, (c * 1.6 + 60) % 320, 0.85);
-      ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.beginPath(); ctx.ellipse(x, 268, 34, 7, 0, 0, 7); ctx.fill(); drawRedi(x, 266, 0.34, { mood: c > 112 ? 'party' : 'happy', lookX: 0.6, lookY: -0.8 }); drawHand(x + 20, 232, c > 14 && c < 100 ? 1 : 0); if (c > 114) howBadge(L('MATCH!', 'هو ده!'), 280, 130, '#ffb020', (c - 114) / 8);
+      const c = t % 160, k = ease((c - 20) / 60), x = 110 + 170 * k, y = Math.min(214, -20 + c * 2.1), on = c < 112; ctx.globalAlpha = 0.6; drawMiniHome(HOMES[1], 90, (c * 1.6 + 60) % 320, 0.8); ctx.globalAlpha = 1;
+      if (on) { mark(280, '#ffd166', c / 112); starHome(280, y); } me(x, on ? 'happy' : 'party'); drawHand(x + 20, 232, c > 14 && c < 100 ? 1 : 0); if (!on) howBadge(L('YES!', 'هو ده!'), 280, 120, '#ffb020', (c - 112) / 8);
     } else if (step === 1) {
-      const c = t % 140; if (c < 64) drawGhost({ x: 130, y: 40 + c * 1.1, t, s: 1.3, face: 1 }, 0, true); else { const k = ease((c - 64) / 20); for (let i = 0; i < 8; i++) { const a = i * 0.785; ctx.globalAlpha = 1 - k; ctx.fillStyle = i % 2 ? '#fff' : '#c9b6ff'; star(130 + Math.cos(a) * 66 * k, 110 + Math.sin(a) * 66 * k, 9, 4); } ctx.globalAlpha = 1; howBadge(L('ZAP!', 'طاخ!'), 130, 110, '#7a5cff', (c - 64) / 8); }
-      const bx = 280, by = (c * 2.4) % 330; ctx.save(); ctx.translate(bx, by); ctx.rotate(c * 0.07); ctx.fillStyle = '#c0563b'; roundRect(-18, -14, 36, 13, 2); ctx.fill(); roundRect(-18, 1, 36, 13, 2); ctx.fill(); ctx.restore(); const x = 270 - 90 * ease((c - 50) / 26); drawRedi(x, 266, 0.34, { mood: by > 120 && by < 250 ? 'scared' : 'happy', lookX: 0.5, lookY: -0.8 }); drawHand(150, 132, c > 50 && c < 70 ? 1 : 0);
-    } else { const c = t % 54, y = 176 - Math.sin(c / 54 * Math.PI) * 130, n = Math.floor(t / 54) % 4; if (n < 3) drawPinata(200, y, 1.35, c < 8 ? 8 : 0, t); else { howBadge(L('PIÑATA!', 'بينياتا!'), 200, 60, '#ff3d7f', c / 8); for (let i = 0; i < 7; i++) drawCoin(60 + i * 47, 110 + Math.abs(Math.sin(c * 0.08 + i)) * 60, 13, c * 0.15 + i); } drawOrb('shield', 70, (t * 1.3) % 300, 20); drawOrb('turbo', 340, (t * 1.3 + 150) % 300, 20); drawRedi(200, 268, 0.36, { mood: 'party', squash: c < 10 ? 0.35 : 0, lookY: -1 }); }
+      const c = t % 150, y = -30 + c * 2.5, x = 200 - 120 * ease((c - 34) / 34); if (y < 300) { mark(200, '#ff3045', Math.min(1, y / 230)); drawGhost({ x: 200, y, t, s: 1.35, face: 1 }, 0, true); }
+      me(x, c > 30 && c < 100 ? 'scared' : 'happy'); drawHand(x + 20, 232, c > 26 && c < 76 ? 1 : 0); heart(330, 60, 2.6 + Math.sin(t * 0.12) * 0.2, true); if (c > 104) howBadge(L('SAFE!', 'نجينا!'), 130, 130, '#2fb36b', (c - 104) / 8);
+    } else {
+      const c = t % 90, n = Math.floor(t / 90) % 3, hp = 1 - (n + (c > 62 ? 1 : 0)) / 3, hx = 200 + (n - 1) * 90, up = ease((c - 38) / 24);
+      drawBigGhost({ kind: 'land', t, big: 1.25, face: -1, hit: c > 62 && c < 72 ? 5 : 0 }, 200, 112, 1); ctx.fillStyle = 'rgba(0,0,0,.4)'; roundRect(120, 10, 160, 12, 6); ctx.fill(); ctx.fillStyle = RED_A; roundRect(120, 10, Math.max(8, 160 * hp), 12, 6); ctx.fill();
+      if (c < 38) { mark(hx, '#ffd166', c / 38); starHome(hx, 80 + c * 3.8, 0.85); } else if (c < 62) ico('star', hx + (200 - hx) * up, 214 - 104 * up, 40); me(hx, c > 38 ? 'party' : 'happy');
+    }
   },
   maze(step, t) {
     const G = ['1111111111', '1000000001', '1011110101', '1000000101', '1111011101', '1000000001', '1111111111'], s = 40, Wd = MZW[0]; ctx.fillStyle = Wd.bg; ctx.fillRect(0, 0, 400, 300);

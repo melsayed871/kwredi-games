@@ -15,7 +15,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
 <title>KWREDi Games</title>
-<meta name="claude:search" content="Five real-estate arcade games starring KWREDi, a red house-shaped mascot: stack a sky tower, build and sell compound homes, swipe furniture into the right rooms with surprise twists, catch falling homes in Home Hunt with levels and ghost bosses, and find every key in Key Maze. Classic, Pixel and 3D looks, funny endings. Pick a weapon from a drawer and zap spooky ghosts, catch sky gifts for Slow Time, smash piñatas, build combos, level up, save a nickname and climb the weekly leaderboard, daily missions, Christmas mode, English and Arabic voice">
+<meta name="claude:search" content="Five real-estate arcade games starring KWREDi, a red house-shaped mascot: stack a sky tower, build and sell compound homes, swipe furniture into the right rooms with surprise twists, catch the homes with the star in Home Hunt and dodge the ghosts, and find every key in Key Maze. Classic, Pixel and 3D looks, funny endings. Pick a weapon from a drawer and zap spooky ghosts, catch sky gifts for Slow Time, smash piñatas, build combos, level up, save a nickname and climb the weekly leaderboard, daily missions, Christmas mode, English and Arabic voice">
 <style>
   html, body { margin: 0; height: 100%; background: #171719; overflow: hidden; }
   body { display: flex; align-items: center; justify-content: center; font-family: -apple-system, system-ui, sans-serif;
@@ -43,14 +43,16 @@ addEventListener('error', e => {
   document.body.append(b);
 }, true);
 </script>
-<script src="lines.js?v=10"></script>
-<script src="sound.js?v=10"></script>
-<script src="arcade.js?v=10"></script>
-<script src="look.js?v=10"></script>
-<script src="howto.js?v=10"></script>
-<script src="home.js?v=10"></script>
-<script src="players.js?v=10"></script>
-<script src="board.js?v=10"></script>
+<script src="lines.js?v=11"></script>
+<script src="sound.js?v=11"></script>
+<script src="hearts.js?v=11"></script>
+<script src="arcade.js?v=11"></script>
+<script src="look.js?v=11"></script>
+<script src="howto.js?v=11"></script>
+<script src="home.js?v=11"></script>
+<script src="hunt.js?v=11"></script>
+<script src="players.js?v=11"></script>
+<script src="board.js?v=11"></script>
 <script>
 'use strict';
 // ===================== PLATFORM LAYER =====================
@@ -130,8 +132,10 @@ function noise(dur, vol, freq = 6000, delay = 0, bus = sfxBus) {
 addEventListener('keydown', e => {
   if (BOARD.open) { boardKey(e); return; }
   if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown',' '].includes(e.key)) e.preventDefault();
-  ensureAudio(); press(e.key.toLowerCase(), e.repeat);
+  ensureAudio(); huntKey(e.key.toLowerCase(), true); press(e.key.toLowerCase(), e.repeat);
 });
+addEventListener('keyup', e => huntKey(e.key.toLowerCase(), false));
+addEventListener('blur', () => { if (hz) hz.key = 0; });
 function toGame(e) { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) * W / r.width, y: (e.clientY - r.top) * H / r.height }; }
 let pointer = { x: W / 2, y: H / 2 }, swipe0 = null, shareArm = false;
 // Phones: swipe left/right/up/down, or tap. Computers: arrow keys and Space (mouse clicks and drags work too).
@@ -143,6 +147,7 @@ document.addEventListener('pointerdown', e => {
   const sb = shareBtnNow(); shareArm = !!sb && inRect(pt, sb);
   if (uiMode() || hitPause(pt) || inRect(pt, B.cam)) { if (!hold) holdStart(pt, e); return; }
   swipe0 = { id: e.pointerId, x: e.clientX, y: e.clientY, pt, fired: false };
+  if (huntPlaying()) hz.tx = huntClamp(pt.x);
 }, { capture: true, passive: false });
 document.addEventListener('pointermove', e => {
   pointer = toGame(e);
@@ -152,12 +157,7 @@ document.addEventListener('pointermove', e => {
     if (Math.hypot(dx, dy) >= SWIPE_MIN) { s.fired = true; s.x = e.clientX; s.y = e.clientY; gameInput(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up')); }
     return;
   }
-  if (state === 'play' && mode === 'hunt' && hz && !paused && !drawerS && swipe0 && swipe0.id === e.pointerId) {
-    const s = swipe0, r = cv.getBoundingClientRect(), k = W / r.width, dx = (e.clientX - s.x) * k, dy = (e.clientY - s.y) * k;
-    if (!s.drag && !s.fired && dy < -SWIPE_MIN && Math.abs(dy) > Math.abs(dx)) { s.fired = true; gameInput('up', s.pt); return; }
-    if (!s.fired || s.drag) { if (s.drag || Math.abs(dx) > 8) { s.drag = true; s.fired = true; hz.tx = Math.max(40, Math.min(W - 40, pointer.x)); } }
-    return;
-  }
+  if (huntPlaying()) { if (e.pointerType === 'mouse' || (swipe0 && swipe0.id === e.pointerId)) { hz.tx = huntClamp(pointer.x); if (swipe0) swipe0.fired = true; } return; }   // Home Hunt: he follows the finger or the mouse
   const s = swipe0; if (!s || s.id !== e.pointerId || s.fired) return;
   const r = cv.getBoundingClientRect(), k = W / r.width, dx = (e.clientX - s.x) * k, dy = (e.clientY - s.y) * k;
   if (Math.hypot(dx, dy) < SWIPE_MIN) return;
@@ -225,16 +225,6 @@ const POWERS = {
   key:  { icon: '🔑', shape: 'house',    color: '#6cf08a', en: 'NEW KEYS! +1 ❤', ar: 'مفاتيح جديدة! +١ ❤' },
   life: { icon: '❤️', shape: 'core',     color: '#ff3045', en: 'EXTRA LIFE! +2 ❤', ar: 'حياة زيادة! +٢ ❤' },
 };
-const START_HEARTS = 5, MAX_HEARTS = 8;
-// Win a heart back (up to the max), with a floating +❤ in the HUD.
-function gainHeart(n = 1, why) {
-  const before = hearts; hearts = Math.min(MAX_HEARTS, hearts + n);
-  if (hearts === before) return false;
-  heartFx = 40; FX.heart();
-  addPop(W - 85, safeTop + 124, `+${hearts - before} ❤️${why ? ' ' + why : ''}`, '#ff5a6e', 20, true);
-  return true;
-}
-let heartFx = 0;
 const LINES = window.KW_LINES;   // lines.js: every line KWREDi says
 const TICKLES = ['tickle', 'boop', 'curious', 'eyes', 'always'];
 
@@ -275,7 +265,7 @@ const MISSIONS = [
   { id: 'c_ghost', g: 'compound', ev: 'ghost', kind: 'add', n: 4, en: 'Chase 4 ghosts out of the homes', ar: 'اطرد ٤ أشباح من البيوت' },
   { id: 'h_found', g: 'hunt', ev: 'h_foundRun', kind: 'max', n: 3, en: 'Find 3 new homes in one game', ar: 'لاقي ٣ بيوت جديدة في جيم واحد' },
   { id: 'h_homes', g: 'hunt', ev: 'h_home', kind: 'add', n: 30, en: 'Catch 30 falling homes', ar: 'امسك ٣٠ بيت نازل من السما' },
-  { id: 'h_drawer', g: 'hunt', ev: 'drawer', kind: 'add', n: 3, en: 'Open 3 drawers', ar: 'افتح ٣ أدراج' },
+  { id: 'h_drawer', g: 'hunt', ev: 'h_star', kind: 'add', n: 20, en: 'Catch 20 star homes', ar: 'امسك ٢٠ بيت عليه نجمة' },   // keeps its old id: today's saved missions may still use it
   { id: 'm_level', g: 'maze', ev: 'm_levelRun', kind: 'max', n: 2, en: 'Clear 2 maze levels in one game', ar: 'عدّي مرحلتين في المتاهة في جيم واحد' },
   { id: 'm_keys', g: 'maze', ev: 'm_key', kind: 'add', n: 15, en: 'Find 15 keys in the maze', ar: 'لاقي ١٥ مفتاح في المتاهة' },
   { id: 'h_boss', g: 'hunt', ev: 'boss', kind: 'add', n: 1, en: 'Beat a ghost boss', ar: 'اهزم شبح وحش' },
@@ -526,7 +516,7 @@ const GAMES = [
   { k: 'tower',    icon: '🏙️', en: 'SKY TOWER',      ar: 'برج السما',     sub: ['Stack the tallest tower', 'ابني أعلى برج'] },
   { k: 'compound', icon: '🏡', en: 'COMPOUND',       ar: 'الكمبوند',      sub: ['Villas · Townhouses · Twin houses · Apartments', 'فيلات · تاون هاوس · توين هاوس · شقق'] },
   { k: 'furnish',  icon: '🛋️', en: 'HOME SETUP',     ar: 'جهّز الشقة',     sub: ['Swipe each item to the right room', 'اسحب كل حاجة لأوضتها'] },
-  { k: 'hunt',     icon: '🏠', en: 'HOME HUNT',      ar: 'دوّر على بيتك',  sub: ['Homes drop from the sky · catch the one the family wants', 'البيوت نازلة من السما · امسك اللي العيلة عايزاه'] },
+  { k: 'hunt',     icon: '🏠', en: 'HOME HUNT',      ar: 'دوّر على بيتك',  sub: ['Catch the homes with the star · dodge the ghosts', 'امسك البيوت اللي عليها نجمة · وابعد عن الأشباح'] },
   { k: 'maze',     icon: '🗝️', en: 'KEY MAZE',       ar: 'متاهة المفاتيح', sub: ['Find every key, beat the ghost boss, open the door', 'لاقي كل المفاتيح واهزم الشبح وافتح الباب'] },
 ];
 let gIdx = Math.min(+(store.get('kst-game') || 0), GAMES.length - 1), mode = GAMES[gIdx].k;
@@ -618,7 +608,7 @@ const pal = () => mode === 'tower' ? D : proj.pal;
 function setDistrict(i) { dIdx = (i + DISTRICTS.length) % DISTRICTS.length; D = DISTRICTS[dIdx]; store.set('kst-district', dIdx); }
 function start() {
   if (mode === 'tower' && !isUnlocked(D)) return;
-  hearts = START_HEARTS; heartFx = 0; combo = 0; maxCombo = 0; perfects = 0; value = 0; keysRun = 0;
+  heartsReset(); combo = 0; maxCombo = 0; perfects = 0; value = 0; keysRun = 0;
   debris = []; parts = []; pops = []; shake = 0; flash = 0; pinLeft = 0; slowLeft = 0;
   nextPowerAt = 5 + Math.floor(Math.random() * 3); lmIdx = 0; recordSaid = false; nearSaid = false; overDelay = 0; newRecord = false; banner = null;
   gifts = []; lids = []; carrier = null; giftT = 360; slowT = 0; giftChain = 0;
@@ -630,7 +620,7 @@ function start() {
   state = 'play'; bubble = null; scoreShown = 0; scorePop = 0; barShown = 0;
   arcReset(); crewStart();
   if (mode === 'furnish') { furnishStart(); return; }
-  if (mode === 'hunt') { huntStart(); openDrawer('weapon'); return; }
+  if (mode === 'hunt') { huntStart(); return; }
   if (mode === 'maze') { mazeStart(); openDrawer('weapon'); return; }
   if (mode === 'compound') setupProject(0);
   else floors = [{ x: W / 2 - D.maxW / 2, w: D.maxW, lobby: true, bounce: 0 }];
@@ -783,8 +773,8 @@ function gameInput(dir, pt) {
   if (dir === 'pick') return;
   if (mode === 'maze') { mazeInput(dir); return; }
   if (dir === 'tap' && pt && skyPinAt(pt)) { hitSkyPin(); return; }
-  if (dir === 'tap' && pt) { const gh = ghostAt(pt); if (gh) { fireAt(gh); return; } }
   if (mode === 'hunt') { huntInput(dir, pt); return; }
+  if (dir === 'tap' && pt) { const gh = ghostAt(pt); if (gh) { fireAt(gh); return; } }
   if (dir === 'tap' && pt) { const g = gifts.find(g => Math.hypot(g.x - pt.x, g.y - camY - pt.y + 14) < 44); if (g) { collectGift(g); return; } }
   if (dir === 'left' || dir === 'right') {
     if (cur && cur.state === 'swing') { cur.dir = dir === 'left' ? -1 : 1; FX.swish(cur.dir); redi.lookX = cur.dir; }
@@ -881,7 +871,7 @@ function completeProject() {
   const price = proj.price * q * (allPerfect ? 1.3 : 1);
   value += price; sold++;
   const bonus = (3 + (allPerfect ? 3 : 0)) * keysX(); addKeys(bonus); keysRun += bonus; FX.coins(8); punch = 0.06;
-  if (allPerfect || sold % 2 === 0) gainHeart(1);
+  homeHeart(allPerfect);
   mEvent('c_soldRun', sold); mEvent('c_value', Math.floor(value)); if (proj.k === 'twin') mEvent('c_twin'); if (allPerfect) mEvent('c_allPerfect');
   building = { floors: floors.slice(), proj, roofT: 0, price, allPerfect, stamp: 0 };
   cur = null; nextT = 130;
@@ -902,8 +892,8 @@ function nextProject() {
 }
 function clampX(x, w) { return Math.max(6, Math.min(W - 6 - w, x)); }
 function miss() {
-  const saved = isOn('shield'); shake = 14;
-  if (saved) { FX.shieldHit(); addPop(redi.x, cur.y - 60, L('SAVED!', 'اتلحقت!'), PWR.shield.c, 30); } else { combo = 0; hearts--; sfx.miss(); gEvent('hit'); }
+  const saved = isOn('shield') || hurtT > 0; shake = 14;
+  if (saved) { combo = isOn('shield') ? combo : 0; FX.shieldHit(); addPop(redi.x, cur.y - 60, L('SAVED!', 'اتلحقت!'), PWR.shield.c, 30); } else loseHeart('fall', L('MISSED!', 'وقع!'), true);
   debris.push({ x: cur.x, y: cur.y, w: cur.w, vx: cur.dir * 1.5, vy: cur.vy, rot: 0, vr: cur.dir * 0.03, n: cur.n, whole: true });
   setMood('dizzy', 150);
   redi.mode = 'fall'; redi.vy = cur.vy * 0.6; redi.vx = cur.dir * 1.2; redi.fallT = 34;
@@ -979,7 +969,7 @@ function drawerInput(dir, pt) {
 }
 function closeDrawer() {
   const d = drawerS; drawerS = null; sfx.tap();
-  if (d.kind === 'weapon') say(mode === 'maze' ? 'm_start' : mode === 'hunt' ? 'h_start' : mode === 'compound' ? 'c_start' : xmas ? 'x_go' : (Math.random() < 0.5 ? 'invest' : 'boop'), true);
+  if (d.kind === 'weapon') say(mode === 'maze' ? 'm_start' : mode === 'compound' ? 'c_start' : xmas ? 'x_go' : (Math.random() < 0.5 ? 'invest' : 'boop'), true);
   if (d.kind === 'weapon') levelBanner();
 }
 function updateDrawer() {
@@ -1097,16 +1087,15 @@ function spawnGhost() {
 }
 const ghostTarget = () => mode === 'hunt' ? { x: redi.x, y: huntFoot() - 40 } : { x: redi.x, y: redi.y - 34 };
 const liveGhost = g => !g.dead && !g.flee && !g.suck;
-function ghostAt(pt) { const g = ghosts.find(g => liveGhost(g) && Math.hypot(g.x - pt.x, g.y - camY - pt.y) < 50); if (g) return g; const b = curBoss(); return b && Math.hypot(b.x - pt.x, b.y - camY - pt.y) < 85 ? b : null; }
-function curBoss() { return mode === 'hunt' && hz && hz.boss && !hz.boss.dead ? hz.boss : null; }
+function ghostAt(pt) { return ghosts.find(g => liveGhost(g) && Math.hypot(g.x - pt.x, g.y - camY - pt.y) < 50) || null; }
 function nearestGhost() {
   const T0 = ghostTarget(); let best = null, bd = 1e9;
   for (const g of ghosts) { const sy = g.y - camY; if (!liveGhost(g) || sy < -10 || sy > H) continue; const d = Math.hypot(g.x - T0.x, g.y - T0.y); if (d < bd) { bd = d; best = g; } }
   return best;
 }
-function zapNearest() { const g = nearestGhost() || curBoss(); return g ? fireAt(g) : false; }
+function zapNearest() { const g = nearestGhost(); return g ? fireAt(g) : false; }
 function fireAt(g, auto) {
-  if (!weapon || !(g.isBoss ? !g.dead : liveGhost(g))) return false;
+  if (!weapon || !liveGhost(g)) return false;
   if (!auto && wCD > 0) return true;
   wCD = 12; const T0 = ghostTarget();
   if (weapon.k === 'lamp') { beams.push({ x1: T0.x, y1: T0.y - 6, x2: g.x, y2: g.y, t: 14 }); FX.zap(); hitGhost(g); }
@@ -1115,32 +1104,29 @@ function fireAt(g, auto) {
   return true;
 }
 function hitGhost(g) {
-  if (g.isBoss) { hitBoss(g, WDMG[weapon ? weapon.k : 'broom']); return; }
   popGhost(g);
   if (weapon && weapon.k === 'spray') for (const o of ghosts) if (o !== g && !o.dead && Math.hypot(o.x - g.x, o.y - g.y) < 140) popGhost(o);
 }
 function popGhost(g) {
   if (g.dead) return; g.dead = true; g.dt = 0; zapped++;
-  if (mode === 'hunt') { combo++; comboHit(); }
   const k = (3 + (weapon && weapon.k === 'broom' ? 2 : 0)) * keysX() * (g.gold ? 4 : 1); addKeys(k); keysRun += k; if (g.gold) { FX.gold(); FX.coins(8); punch = 0.06; shake = 10; }
   addPop(g.x, g.y - 30, `+${k} 🔑`, g.gold ? '#ffd166' : '#6cf08a', g.gold ? 30 : 20);
   for (let i = 0; i < (g.gold ? 60 : 24); i++) spark(g.x, g.y, ['#fff', '#c9b6ff', weapon ? weapon.color : '#fff', '#ffd166'][i % 4], i % 2 ? 'star' : 'confetti');
   FX.pop();
   mEvent('ghost'); setMood('party', 50);
   if (mode === 'hunt') {
-    hz.score += (g.gold ? 250 : 25) * ptsX(); const r = Math.random();
-    if (g.gold) { for (let i = 0; i < 7; i++) huntDrop(g.x, g.y, 'coin'); huntDrop(g.x, g.y, 'pw', randPower()); }
-    else if (r < 0.45) huntDrop(g.x, g.y, 'coin'); else if (r < 0.5 && pwRoom()) huntDrop(g.x, g.y, 'pw', randPower()); else if (r < 0.58) huntDrop(g.x, g.y, 'crate');
+    hz.score += 25 * ptsX(); huntDrop(g.x, g.y, 'coin');
   } else if (!gifts.length && (g.gold || Math.random() < 0.34)) gifts.push({ x: g.x, x0: g.x, y: g.y, vy: 0.8, t: 0, type: g.gold || Math.random() < 0.7 ? 'p_' + randPower() : 'slow' });   // some ghosts drop a gift
   if (zapped === 1 || zapped % 4 === 0) say('g_zap');
   if (zapped % 5 === 0) { addKeys(10); keysRun += 10; toast(L(`Ghost buster ×${zapped}! +10 🔑`, `صياد الأشباح ×${zapped}! +١٠ 🔑`), '👻', L('Every home is safe with KWREDi', 'كل البيوت أمان مع ريدي')); }
 }
 function boo(g) {
   if (isOn('shield') || isOn('freeze') || (mode === 'hunt' && isOn('turbo'))) { FX.shieldHit(); popGhost(g); return; }
+  if (mode === 'hunt' && hurtT > 0) return;   // still safe from the last one: it floats straight through
   g.flee = true; g.vx = g.x < W / 2 ? -2.5 : 2.5; shake = 10; setMood('scared', 80); redi.squash = 0.35;
   beep(200, 110, 0.35, 'sawtooth', 0.05); noise(0.2, 0.06, 900);
-  addPop(g.x, g.y - 40, L('BOO!', 'بخ!'), '#c9b6ff', 30);
-  if (mode === 'hunt') { combo = 0; gEvent('hit'); if (hearts <= 1) { hearts = 0; killRedi('ghost', redi.x, huntFoot()); } else { hearts--; sfx.miss(); say('g_boo', true); } }
+  if (mode !== 'hunt') addPop(g.x, g.y - 40, L('BOO!', 'بخ!'), '#c9b6ff', 30);
+  if (mode === 'hunt') { if (loseHeart('ghost', L('BOO!', 'بخ!')) && hearts > 0) say('g_boo', true); }
   else { spookT = 200; banner = { text: L('Spooked! The crane speeds up', 'اتخضّينا! الونش بقى سريع'), icon: '👻', t: 90 }; say('g_boo', true); }
 }
 function updateSpooks() {
@@ -1152,7 +1138,7 @@ function updateSpooks() {
     if (g.dead) { g.dt++; continue; }
     if (g.suck) { g.x += (T0.x - g.x) * 0.18; g.y += (T0.y - g.y) * 0.18; g.s *= 0.9; if (g.s < 0.25) popGhost(g); continue; }
     if (g.flee) { g.x += g.vx; g.y -= 3; if (g.y - camY < -90 || g.x < -90 || g.x > W + 90) g.gone = true; continue; }
-    if (g.fall) { g.y += g.vy * slow; if (g.dx) g.x0 += g.dx * slow; if (slow) g.x = g.x0 + Math.sin(g.t * 0.05 + g.ph) * 34; }
+    if (g.fall) { g.y += g.vy * slow; if (g.dx) g.x0 += g.dx * slow; if (slow) g.x = g.x0 + Math.sin(g.t * 0.05 + g.ph) * g.sway; }
     else { const dx = T0.x - g.x, dy = T0.y - g.y, d = Math.hypot(dx, dy) || 1; g.x += dx / d * g.sp * slow; g.y += dy / d * g.sp * slow + (slow ? Math.sin(g.t * 0.08 + g.ph) * 0.9 : 0); }
     g.face = T0.x > g.x ? 1 : -1;
     const dx = Math.abs(T0.x - g.x), dy = Math.abs(T0.y - g.y);
@@ -1160,12 +1146,12 @@ function updateSpooks() {
     else if (dx < 34 && dy < 34) boo(g);
     if (g.y - camY > H + 80) g.gone = true;
   }
-  if (weapon && weapon.k === 'lamp' && ++autoT >= 240) { const g = nearestGhost() || curBoss(); if (g) { autoT = 0; fireAt(g, true); } else autoT = 200; }
+  if (weapon && weapon.k === 'lamp' && ++autoT >= 240) { const g = nearestGhost(); if (g) { autoT = 0; fireAt(g, true); } else autoT = 200; }
   for (const s of shots) {
     s.t++; const g = s.g;
-    if (g.isBoss ? g.dead || g.hp <= 0 : (!liveGhost(g) || g.gone)) { s.done = true; continue; }
+    if (!liveGhost(g) || g.gone) { s.done = true; continue; }
     const dx = g.x - s.x, dy = g.y - s.y, d = Math.hypot(dx, dy);
-    if (d < (g.isBoss ? 46 : 27)) { s.done = true; hitGhost(g); } else { s.x += dx / d * 15; s.y += dy / d * 15; }
+    if (d < 27) { s.done = true; hitGhost(g); } else { s.x += dx / d * 15; s.y += dy / d * 15; }
     if (s.t % 2 === 0) parts.push({ x: s.x, y: s.y, vx: 0, vy: 0, life: 0, max: 16, color: s.c, type: 'star', size: 2.5, rot: 0 });
   }
   shots = shots.filter(s => !s.done);
@@ -1208,198 +1194,6 @@ function drawSpooks(cy) {
     else { ctx.rotate(-s.t * 0.5); ctx.strokeStyle = '#7fd3ff'; ctx.lineWidth = 3; for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(0, 0, 4 + i * 4, i, i + 4); ctx.stroke(); } }
     ctx.restore();
   }
-}
-
-// ---------- Home Hunt: homes drop from the sky; catch the home the family wants ----------
-const HOMES = [
-  { k: 'villa',  en: 'Villa',        ar: 'فيلا',      body: '#f5e7cc', roof: '#b8492e', glass: '#86b9dc', door: '#7a4b2a', w: 62, h: 34, rt: 'gable', pool: true },
-  { k: 'town',   en: 'Townhouse',    ar: 'تاون هاوس', body: '#e6b39a', roof: '#6b5a50', glass: '#a8d6ff', door: '#4a2e22', w: 42, h: 50, rt: 'flat', tree: true },
-  { k: 'twin',   en: 'Twin House',   ar: 'توين هاوس', body: '#f3f3ef', roof: '#3d5a80', glass: '#86cbc4', door: '#2b3f5c', w: 68, h: 32, rt: 'twin' },
-  { k: 'apt',    en: 'Apartment',    ar: 'شقة',       body: '#f1e4ca', roof: '#8a8a8a', glass: '#7fb3d8', door: '#3a3a3a', w: 44, h: 66, rt: 'flat', rows: 4 },
-  { k: 'chalet', en: 'Beach Chalet', ar: 'شاليه',     body: '#ffffff', roof: '#22bcc4', glass: '#46cfd8', door: '#e07a4f', w: 54, h: 30, rt: 'gable', sea: true },
-  { k: 'pent',   en: 'Penthouse',    ar: 'بنتهاوس',   body: '#3f73ae', roof: '#ffd166', glass: '#a8d6ff', door: '#24476f', w: 48, h: 56, rt: 'flat', rows: 3, gold: true },
-];
-const WHO = [['A young couple', 'عرسان جداد'], ['A big family', 'عيلة كبيرة'], ['Grandma and Grandpa', 'جدو وتيتة'], ['A new doctor', 'دكتورة جديدة'], ['Three best friends', 'تلات صحاب'], ['A family with a puppy', 'عيلة معاها كلب صغير']];
-let hz = null;
-const huntFoot = () => H - safeBottom - 34;
-function huntStart() {
-  hz = { score: 0, found: 0, lvl: 0, items: [], spawnT: 50, tx: W / 2, wish: null, got: 0, need: 3, party: 0, partyHome: 0, homes: 0, t: 0, level: 0, time: 0, boss: null, bossN: 0, bolts: [], alt: 0, world: HWORLDS[0] };
-  hz.level = startLevelOf('hunt') - 1; hz.bossN = Math.floor(hz.level / 3); hz.alt = HWORLDS[Math.min(HWORLDS.length - 1, Math.floor(hz.level / 3))].alt;
-  camY = 0; Object.assign(redi, { mode: 'hunt', x: W / 2, y: 0 });
-  nextHuntLevel(true);
-}
-function newWish(first) {
-  let h; do { h = Math.floor(Math.random() * HOMES.length); } while (hz.wish && h === hz.wish.home);
-  hz.wish = { home: h, who: WHO[Math.floor(Math.random() * WHO.length)], pop: 0 }; hz.got = 0; hz.need = Math.min(5, 3 + Math.floor(hz.lvl / 2));
-  if (!first) say('h_wish');
-}
-const huntSpeed = () => Math.min(5, 2.1 + hz.lvl * 0.32);
-function spawnHuntItem() {
-  const x = 50 + Math.random() * (W - 100), r = Math.random(), gp = Math.min(0.26, 0.1 + hz.lvl * 0.03), v = huntSpeed(), q = Math.random();
-  const air = (kind, p, dy = 0) => hz.items.push({ kind, p, home: -1, x, x0: x, y: -50 - dy, vy: v * 1.05, t: 0, ph: 0 });
-  if (q < 0.085) { for (let i = 0; i < 4; i++) air('coin', null, i * 46); return; }   // a trail of coins
-  if (q < (hz.boss ? 0.16 : 0.112) && pwRoom()) { air('pw', randPower()); return; }
-  if (q < (hz.boss ? 0.24 : 0.16)) { air('crate'); return; }
-  if (hz.boss) { if (r < 0.3) { const kind = ['keys', 'gift', hearts < MAX_HEARTS ? 'heart' : 'keys'][Math.floor(Math.random() * 3)]; hz.items.push({ kind, home: -1, x, x0: x, y: -60, vy: v, t: 0, ph: Math.random() * 6 }); } return; }
-  if (hz.level >= 3 && Math.random() < Math.min(0.15, 0.04 + hz.level * 0.012)) { hz.items.push({ kind: 'brick', home: -1, x, x0: x, y: -40, vy: v * 1.3, t: 0, ph: 0 }); return; }
-  if (hz.t > 240 && r < gp && ghosts.filter(liveGhost).length < 3) { ghosts.push({ fall: true, x, x0: x, y: -50, vy: v * 0.75, t: 0, sp: 0, face: 1, s: 1, ph: Math.random() * 6, gold: goldLuck() }); spookySound(); ghostIntro(); goldCry(ghosts[ghosts.length - 1]); return; }
-  let kind = 'home';
-  if (r < gp + 0.08) kind = 'keys'; else if (r < gp + 0.11 && hearts < MAX_HEARTS) kind = 'heart'; else if (r < gp + 0.14) kind = 'gift';
-  const home = kind !== 'home' ? -1 : Math.random() < 0.42 ? hz.wish.home : Math.floor(Math.random() * HOMES.length);
-  hz.items.push({ kind, home, x, x0: x, y: -60, vy: v * (kind === 'home' ? 1 : 1.15), t: 0, ph: Math.random() * 6 });
-}
-function huntInput(dir, pt) {
-  if (dir === 'tap' && pt) { hz.tx = Math.max(40, Math.min(W - 40, pt.x)); return; }
-  if (dir === 'left') hz.tx = Math.max(40, hz.tx - 96);
-  else if (dir === 'right') hz.tx = Math.min(W - 40, hz.tx + 96);
-  else if (dir === 'up') zapNearest();
-}
-function catchHunt(it) {
-  if (it.kind === 'pin') { if (it.vy > 0) huntPinBop(it); return; }
-  if (it.loot || it.kind === 'coin' || it.kind === 'pw' || it.kind === 'crate') { it.got = true; lootGet(it.kind, it.p, it.x, it.y - 20); return; }
-  if (it.kind === 'brick') { it.got = true; noise(0.15, 0.08, 400); for (let i = 0; i < 12; i++) spark(it.x, it.y - 10, i % 2 ? '#c0563b' : '#e8d5b0', 'dust'); hurtHunt('splat'); return; }
-  it.got = true; redi.squash = 0.3;
-  for (let i = 0; i < 14; i++) spark(it.x, it.y - 20, ['#ffd166', '#fff', RED_A, '#6cf08a'][i % 4], i % 2 ? 'confetti' : 'star');
-  if (it.kind === 'keys') { addKeys(3); keysRun += 3; addPop(it.x, it.y - 50, '+3 🔑', '#6cf08a', 20); sfx.key(); return; }
-  if (it.kind === 'heart') { gainHeart(1); return; }
-  if (it.kind === 'gift') { slowT = SLOW_TIME; sfx.power(); banner = { text: L('SLOW TIME! 8 seconds', 'وقت بطيء! ٨ ثواني'), icon: '⏳', t: 100 }; say('slow'); return; }
-  hz.homes++; mEvent('h_home');
-  if (it.home === hz.wish.home && !hz.party) {
-    combo++; perfects++; hz.got++; comboHit(true);
-    const pts = (50 + Math.min(combo, 10) * 5) * ptsX(), kk = keysX(); hz.score += pts; addKeys(kk); keysRun += kk; punch = Math.max(punch, 0.025);
-    addPop(it.x, it.y - 56, `${L('MATCH!', 'هو ده!')} +${pts}`, '#ffd166', 24);
-    setMood('party', 60);
-    if (hz.got >= hz.need) foundHome(); else if (Math.random() < 0.3) say('yes' + (combo % 4));
-  } else { hz.score += 10 * ptsX(); addPop(it.x, it.y - 50, `+${10 * ptsX()}`, '#fff', 18); sfx.land(); setMood('happy', 30); }
-}
-function foundHome() {
-  hz.found++; const tb = Math.ceil(hz.time / 60) * 5; hz.score += tb; addPop(W / 2, H * 0.62, L(`⏰ Time bonus +${tb}`, `⏰ بونص الوقت +${tb}`), '#7fd3ff', 20); const bonus = 6 + hz.found; addKeys(bonus); keysRun += bonus; hz.score += 100 * hz.found;
-  if (hz.found % 2 === 0) gainHeart(1);
-  mEvent('h_foundRun', hz.found);
-  levelClear(hz.level);
-  hz.party = 210; hz.partyHome = hz.wish.home; sfx.record(); setMood('party', 150); say('h_found', true);
-  if (best > 0 && hz.score > best && !recordSaid) { recordSaid = true; newRecord = true; }
-  for (let i = 0; i < 70; i++) spark(W / 2 + (Math.random() - .5) * 320, H * 0.45, ['#ffd166', RED_A, '#fff', '#6cf08a'][i % 4], 'confetti');
-}
-function updateHunt() {
-  hz.t++;
-  if (slowT > 0) slowT--;
-  if (hz.wish.pop < 1) hz.wish.pop = Math.min(1, hz.wish.pop + 0.06);
-  if (hz.party > 0 && --hz.party === 0) { nextHuntLevel(); if (hz.found % 2 === 0) openDrawer('bonus'); }
-  if (overDelay > 0) return;
-  huntTimer(); if (hz.boss) updateHuntBoss(); if (death) return;
-  if (!hz.party && --hz.spawnT <= 0) { spawnHuntItem(); hz.spawnT = Math.max(30, 64 - hz.lvl * 4) * (slowT > 0 ? 1.6 : 1); }
-  const foot = huntFoot(), ice = isOn('freeze'), slow = slowT > 0 ? 0.5 : 1;
-  if (!hz.party && !hz.boss && --hz.pinIn === 0) { const px = 90 + Math.random() * (W - 180); hz.items.push({ kind: 'pin', home: -1, x: px, x0: px, y: -50, vy: 1.4, g: 0.02, t: 0, ph: 0 }); FX.gold(); say('r_pinata', true); toast(L('A piñata! Bounce it 3 times', 'بينياتا! نطّطها ٣ مرات'), '🎉', L('Get right under it', 'روح تحتها بالظبط')); }
-  if (isOn('turbo')) {   // autopilot: go for the best thing that is falling
-    let b0 = null, bv = -1e9; for (const it of hz.items) { if (it.kind === 'brick' || it.y > foot - 20) continue; const v = it.y + (it.home === hz.wish.home ? 500 : it.home < 0 ? 250 : 0) - Math.abs(it.x - redi.x) * 0.5; if (v > bv) { bv = v; b0 = it; } }
-    if (b0) hz.tx = Math.max(40, Math.min(W - 40, b0.x));
-  }
-  for (const it of hz.items) {
-    if (it.cd > 0) it.cd--; if (it.hit > 0) it.hit--;
-    if (ice && it.kind === 'brick') { if (it.y > foot - 96 && it.y < foot - 6 && Math.abs(it.x - redi.x) < 48) { it.gone = true; FX.pop(); huntDrop(it.x, it.y, 'coin'); } continue; }
-    if (it.g) it.vy = Math.min(it.kind === 'pin' ? 5.4 : 5, it.vy + it.g * slow);
-    if (it.loot || it.kind === 'pin') { if (it.x0 < 34 || it.x0 > W - 34) { it.dx = -(it.dx || 0); it.x0 = Math.max(34, Math.min(W - 34, it.x0)); } if (it.loot) it.dx *= 0.99; }
-    if (isOn('magnet') && it.y > 90 && it.kind !== 'brick' && it.kind !== 'pin' && (it.home < 0 || it.home === hz.wish.home)) it.x0 += (redi.x - it.x) * 0.085;
-    it.t++; it.y += it.vy * slow; if (it.dx) it.x0 += it.dx * slow; it.x = it.x0 + Math.sin(it.t * 0.04 + it.ph) * 10;
-    if (it.y > foot - 96 && it.y < foot - 6 && Math.abs(it.x - redi.x) < 48) catchHunt(it);
-    else if (it.y > H + 70) { it.gone = true; if (it.home === hz.wish.home && !hz.party && !isOn('shield') && !isOn('turbo')) combo = 0; }
-  }
-  hz.items = hz.items.filter(i => !i.got && !i.gone);
-}
-// A little home, bottom-centre at (x, y).
-function drawMiniHome(Hm, x, y, s) {
-  ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
-  const w = Hm.w, h = Hm.h, x0 = -w / 2, top = -h;
-  if (Hm.pool) { ctx.fillStyle = '#4fc3e8'; roundRect(x0 + w - 6, -7, 26, 7, 3); ctx.fill(); }
-  if (Hm.tree) { ctx.fillStyle = '#2f9a4f'; ctx.beginPath(); ctx.arc(x0 - 7, -12, 9, 0, 7); ctx.fill(); ctx.fillStyle = '#7a4b2a'; ctx.fillRect(x0 - 8, -5, 3, 5); }
-  if (Hm.sea) { ctx.fillStyle = '#f0dcaa'; ctx.fillRect(x0 - 10, -4, w + 20, 4); ctx.strokeStyle = '#7a4b2a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x0 + w + 8, 0); ctx.lineTo(x0 + w + 8, -20); ctx.stroke(); ctx.fillStyle = RED_A; ctx.beginPath(); ctx.arc(x0 + w + 8, -20, 10, Math.PI, 0); ctx.fill(); }
-  if (STYLE === '3d') side3d(x0, top, w, h, Hm.body, 11); else { ctx.fillStyle = 'rgba(0,0,0,.2)'; ctx.fillRect(x0 + 3, top + 3, w, h); }
-  ctx.fillStyle = Hm.body; ctx.fillRect(x0, top, w, h);
-  const rows = Hm.rows || (h > 40 ? 2 : 1), cols = Math.max(2, Math.floor(w / 15)), gw = (w - 8) / cols, gh = (h - 16) / rows;
-  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
-    const wx = x0 + 4 + c * gw + gw * 0.2, wy = top + 4 + r * gh + gh * 0.15;
-    if (r === rows - 1 && Math.abs(wx + gw * 0.3 - (Hm.rt === 'twin' ? x0 + w * 0.25 : 0)) < 9) continue;
-    if (r === rows - 1 && Hm.rt === 'twin' && Math.abs(wx + gw * 0.3 - (x0 + w * 0.75)) < 9) continue;
-    ctx.fillStyle = Hm.glass; roundRect(wx, wy, gw * 0.6, gh * 0.6, 2); ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,.4)'; ctx.fillRect(wx + 1.5, wy + 1.5, 2, gh * 0.4);
-  }
-  for (const dx of Hm.rt === 'twin' ? [x0 + w * 0.25, x0 + w * 0.75] : [0]) { ctx.fillStyle = Hm.door; roundRect(dx - 5, -14, 10, 14, [4, 4, 0, 0]); ctx.fill(); ctx.fillStyle = '#ffd166'; ctx.fillRect(dx + 2, -7, 2, 2); }
-  if (Hm.rt === 'twin') { ctx.fillStyle = Hm.roof; ctx.fillRect(-1.5, top, 3, h); }
-  ctx.fillStyle = Hm.roof;
-  const tri = (a, b, hh) => { ctx.beginPath(); ctx.moveTo(a - 5, top); ctx.lineTo((a + b) / 2, top - hh); ctx.lineTo(b + 5, top); ctx.closePath(); ctx.fill(); if (xmas) { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(a - 5, top); ctx.lineTo((a + b) / 2, top - hh); ctx.lineTo(b + 5, top); ctx.lineTo(b + 1, top - 4); ctx.lineTo((a + b) / 2, top - hh + 5); ctx.lineTo(a - 1, top - 4); ctx.closePath(); ctx.fill(); ctx.fillStyle = Hm.roof; } };
-  if (Hm.rt === 'gable') tri(x0, x0 + w, 20);
-  else if (Hm.rt === 'twin') { tri(x0, -2, 17); tri(2, x0 + w, 17); }
-  else { ctx.fillRect(x0 - 3, top - 6, w + 6, 6); if (Hm.gold) { ctx.fillRect(x0 + 6, top - 16, w - 12, 10); ctx.fillStyle = '#fff6c8'; ctx.fillRect(x0 + 10, top - 13, w - 20, 4); } if (xmas) { ctx.fillStyle = '#fff'; roundRect(x0 - 4, top - 9, w + 8, 4, 2); ctx.fill(); } }
-  ctx.restore();
-}
-function drawHuntItem(it) {
-  if (it.kind === 'pin') { drawPinata(it.x, it.y - 26, 1.15, it.hit || 0, it.t); if (it.n) txt(`${it.n}/3`, it.x + 44, it.y - 60, 20, '#fff', 'center', true); return; }
-  if (it.loot || it.kind === 'coin' || it.kind === 'pw' || it.kind === 'crate') { drawLoot(it.kind, it.p, it.x, it.y - 20, it.t, it.kind === 'coin' ? 1.25 : 1.4); return; }
-  ctx.save(); ctx.translate(it.x, it.y); ctx.rotate(Math.sin(it.t * 0.05 + it.ph) * 0.1);
-  if (it.kind === 'brick') { ctx.rotate(it.t * 0.06); ctx.shadowColor = '#ff3045'; ctx.shadowBlur = 12; ctx.fillStyle = '#c0563b'; roundRect(-18, -32, 36, 16, 2); ctx.fill(); roundRect(-18, -15, 36, 16, 2); ctx.fill(); ctx.shadowBlur = 0; ctx.strokeStyle = '#e8d5b0'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, -32); ctx.lineTo(0, -16); ctx.moveTo(-9, -15); ctx.lineTo(-9, 1); ctx.moveTo(9, -15); ctx.lineTo(9, 1); ctx.stroke(); ctx.restore(); return; }
-  const want = it.home >= 0 && it.home === hz.wish.home, Hm = it.home >= 0 ? HOMES[it.home] : null, topY = Hm ? -Hm.h - (Hm.rt === 'flat' ? 10 : 20) : -46;
-  // parachute
-  const cr = Hm ? Math.max(26, Hm.w * 0.45) : 20, cyc = topY - 34;
-  ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 1.2; ctx.beginPath();
-  for (const sx of [-1, 0, 1]) { ctx.moveTo(sx * cr, cyc); ctx.lineTo(sx * (Hm ? Hm.w / 2 - 4 : 10), topY + (Hm ? 4 : 26)); } ctx.stroke();
-  for (let i = 0; i < 6; i++) { ctx.fillStyle = i % 2 ? '#fff' : want ? '#ffc83d' : xmas ? '#e11d2e' : RED_A; ctx.beginPath(); ctx.moveTo(0, cyc); ctx.arc(0, cyc, cr, Math.PI + i * Math.PI / 6, Math.PI + (i + 1) * Math.PI / 6 + 0.01); ctx.closePath(); ctx.fill(); }
-  if (Hm) {
-    if (want) { ctx.save(); ctx.shadowColor = '#ffd166'; ctx.shadowBlur = 26 + Math.sin(frames * 0.2) * 8; ctx.fillStyle = 'rgba(255,209,102,.5)'; roundRect(-Hm.w / 2 - 6, -Hm.h - 6, Hm.w + 12, Hm.h + 6, 8); ctx.fill(); ctx.restore(); }
-    drawMiniHome(Hm, 0, 0, 1);
-    if (want) ico('star', Hm.w / 2 + 6, -Hm.h - 6, 18 + Math.sin(frames * 0.2) * 3);
-  } else {
-    const c = it.kind === 'keys' ? '#2fb36b' : it.kind === 'heart' ? '#ff5a8a' : '#3fa9ff';
-    ctx.shadowColor = c; ctx.shadowBlur = 16; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(0, -22, 22, 0, 7); ctx.fill(); ctx.shadowBlur = 0;
-    ctx.strokeStyle = c; ctx.lineWidth = 4; ctx.stroke();
-    ico(it.kind === 'keys' ? 'key' : it.kind === 'heart' ? 'heart' : 'hourglass', 0, -22, 26);
-  }
-  ctx.restore();
-}
-function drawWish(y) {
-  const w0 = hz.wish, Hm = HOMES[w0.home], k = w0.pop, x = 20, w = W - 40, h = 62;
-  ctx.save(); ctx.globalAlpha = k; ctx.translate(W / 2, y + h / 2); ctx.scale(0.9 + 0.1 * k, 0.9 + 0.1 * k); ctx.translate(-W / 2, -(y + h / 2));
-  softShadow(14, 5, 0.25); ctx.fillStyle = 'rgba(255,255,255,.96)'; roundRect(x, y, w, h, 20); ctx.fill(); noShadow();
-  ctx.fillStyle = '#fff4d6'; roundRect(x + 8, y + 7, 64, 48, 14); ctx.fill();
-  const sc = Math.min(48 / (Hm.w + 14), 34 / (Hm.h + 20)); drawMiniHome(Hm, x + 40, y + 50, sc);
-  txt(L(`${w0.who[0]} wants a`, `${w0.who[1]} عايزين`), x + 84, y + 20, 13, '#6b6b73', 'left', false, 500);
-  txt(L(Hm.en, Hm.ar), x + 84, y + 43, 21, CHAR, 'left', false, 700);
-  for (let i = 0; i < hz.need; i++) {
-    const cx = x + w - 20 - (hz.need - 1 - i) * 22, on = i < hz.got;
-    ctx.fillStyle = on ? RED_A : '#e9e9ee'; ctx.beginPath(); ctx.arc(cx, y + 31, 8.5, 0, 7); ctx.fill();
-    if (on) txt('✓', cx, y + 32, 12, '#fff', 'center', false, 700);
-  }
-  ctx.restore();
-}
-function drawHunt() {
-  drawBackdrop(-(H - safeBottom - 30), hz.alt);
-  ctx.save(); if (shake) ctx.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake);
-  const foot = huntFoot(), r = redi;
-  if (hz.party > 0) {   // the family's new home, celebrated in the middle of the sky
-    const k = Math.min(1, (210 - hz.party) / 18), e = 1 - Math.pow(1 - k, 3), a = Math.min(1, hz.party / 20), Hm = HOMES[hz.partyHome], cy0 = H * 0.44;
-    ctx.save(); ctx.globalAlpha = a; ctx.translate(W / 2, cy0 - 40); ctx.rotate(frames * 0.01);
-    for (let i = 0; i < 12; i++) { ctx.rotate(Math.PI / 6); ctx.fillStyle = i % 2 ? 'rgba(255,209,102,.35)' : 'rgba(255,255,255,.25)'; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-34, -280); ctx.lineTo(34, -280); ctx.fill(); }
-    ctx.restore();
-    ctx.save(); ctx.globalAlpha = a; drawMiniHome(Hm, W / 2, cy0, 2.6 * e);
-    txt(L('🔑 Welcome home!', '🔑 أهلاً بيكم في بيتكم!'), W / 2, cy0 + 40, 28, '#fff', 'center', true, 700);
-    txt(L(`${hz.wish.who[0]} found their ${Hm.en}`, `${hz.wish.who[1]} لقوا ال${Hm.ar}`), W / 2, cy0 + 74, 16, '#ffd166', 'center', true, 600);
-    ctx.restore();
-  }
-  for (const it of hz.items) if (it.kind === 'brick') { const k = Math.max(0, Math.min(1, it.y / foot)); ctx.fillStyle = `rgba(255,40,40,${0.15 + 0.35 * k})`; ctx.beginPath(); ctx.ellipse(it.x, foot + 4, 14 + 22 * k, 4 + 3 * k, 0, 0, 7); ctx.fill(); }
-  drawBolts(foot);
-  for (const it of hz.items) drawHuntItem(it);
-  if (hz.boss) drawBigGhost(hz.boss, hz.boss.x, hz.boss.y, 1);
-  ctx.fillStyle = 'rgba(255,255,255,.22)'; ctx.beginPath(); ctx.ellipse(r.x, foot + 4, 48, 9, 0, 0, 7); ctx.fill();
-  if (!death) drawRedi(r.x, foot + Math.sin(frames * 0.15) * 1.5, 0.42, { mood: r.mood, squash: r.squash, tilt: r.tilt, lookX: r.lookX, lookY: r.lookY, blink: r.blink > 0, talk: r.talk, skin: SKINS[skinIdx].k });
-  if (!death) drawAura(r.x, foot - 34, 50);
-  if (weapon && !death) drawWeapon(weapon.k, r.x + 36, foot - 42 + Math.sin(frames * 0.1) * 2, 0.36);
-  drawSpooks(0);
-  drawParticles(0);
-  for (const p of pops) if (!p.scr) { ctx.globalAlpha = 1 - p.life / 60; txt(p.text, p.x, p.y, p.size, p.color, 'center', true); } ctx.globalAlpha = 1;
-  ctx.restore();
-  drawSlowTime();
-  if (hz.inv > 0 && hz.inv % 8 < 4) { ctx.fillStyle = 'rgba(255,40,60,.12)'; ctx.fillRect(0, 0, W, H); }
-  if (bubble && state === 'play' && !drawerS && !death) worldBubble(r.x, foot - 96, true);
 }
 
 // ================= Look modes: Classic, Pixel and 3D =================
@@ -1574,7 +1368,6 @@ const BOSS_INFO = {
   wreck:  { en: 'Wrecking Ghost', ar: 'شبح الهدّ' },
   keeper: { en: 'Maze Keeper', ar: 'حارس المتاهة' },
 };
-const WDMG = { broom: 1, vacuum: 1, lamp: 1.6, spray: 1.3 };
 function drawBigGhost(b, x, y, sc) {
   const k = b.dead ? Math.min(1, b.dt / 60) : 0;
   ctx.save(); ctx.translate(x, y + Math.sin(b.t * 0.06) * 6);
@@ -1603,7 +1396,7 @@ function drawBossBar(y, b) {
   softShadow(14, 5, 0.3); ctx.fillStyle = 'rgba(30,16,52,.93)'; roundRect(x, y, w, h, 20); ctx.fill(); noShadow();
   ctx.strokeStyle = 'rgba(201,182,255,.55)'; ctx.lineWidth = 1.5; ctx.stroke();
   ctx.save(); ctx.translate(x + 34, y + 31); ctx.rotate(Math.sin(frames * 0.1) * 0.15); ico('ghost', 0, 0, 34); ctx.restore();
-  txt(L('BOSS', 'الوحش'), x + 64, y + 17, 12, '#c9b6ff', 'left', false, 700);
+  txt(b.tip || L('BOSS', 'الوحش'), x + 64, y + 17, 12, b.tip ? '#ffd166' : '#c9b6ff', 'left', false, 700);
   txt(L(nm.en, nm.ar), x + 64, y + 34, 18, '#fff', 'left', false, 700);
   const bx = x + 64, bw = w - 82, by = y + 45;
   ctx.fillStyle = 'rgba(255,255,255,.14)'; roundRect(bx, by, bw, 9, 5); ctx.fill();
@@ -1621,90 +1414,15 @@ function hitBoss(b, dmg) {
 }
 function bossDown(b) {
   b.dead = true; b.dt = 0; shake = 18; punch = 0.1; flash = 10;
-  combo++; comboHit(); const pts = 500 * (b.n || 1) * (isOn('double') ? 2 : 1);
-  if (mode === 'hunt') { hz.score += pts; hz.bolts = []; for (const g of ghosts) if (liveGhost(g)) popGhost(g); hz.items = hz.items.filter(i => i.kind !== 'brick'); }
+  combo++; comboHit(); const pts = 500 * Math.min(b.n || 1, mode === 'hunt' ? 4 : 99) * (isOn('double') ? 2 : 1);
+  if (mode === 'hunt') { hz.score += pts; hz.found++; huntSweep(); mEvent('h_foundRun', hz.found); if (best > 0 && hz.score > best && !recordSaid) { recordSaid = true; newRecord = true; } }
   else { mz.score += pts; mz.orbs = []; for (let i = 0; i < 9; i++) mzDrop(b.x, b.y, 'coin'); mzDrop(b.x, b.y, 'pw', randPower()); }
-  if (mode === 'hunt') { levelClear(hz.level); for (let i = 0; i < 9; i++) huntDrop(b.x, b.y, 'coin'); huntDrop(b.x, b.y, 'pw', randPower()); }
+  if (mode === 'hunt') levelClear(hz.level);   // and it rains coins (hunt.js)
   addKeys(20); keysRun += 20; gainHeart(1); mEvent('boss');
-  addPop(b.x, b.y - 80, `${L('BOSS DOWN!', 'الوحش وقع!')} +${pts}`, '#ffd166', 28);
+  addPop(mode === 'hunt' ? W / 2 : b.x, b.y - 80, `${L('BOSS DOWN!', 'الوحش وقع!')} +${pts}`, '#ffd166', 28);
   for (let i = 0; i < 70; i++) spark(b.x, b.y, ['#ffd166', RED_A, '#fff', '#c9b6ff'][i % 4], i % 2 ? 'confetti' : 'star');
   FX.bossDown(); setMood('party', 150); say('b_win', true);
   banner = { text: L('Boss down! +20 🔑 +1 ❤️', 'الوحش وقع! +٢٠ 🔑 +١ ❤️'), icon: '🏆', t: 110 };
-}
-
-// ================= Home Hunt: worlds, levels, timer and bosses =================
-const HWORLDS = [
-  { en: 'Sunny Suburbs', ar: 'الضواحي المشمسة', alt: 0 },
-  { en: 'Sunset Coast', ar: 'ساحل الغروب', alt: 62 },
-  { en: 'Night City', ar: 'مدينة الليل', alt: 100 },
-  { en: 'Space Resort', ar: 'منتجع الفضاء', alt: 140 },
-];
-const HBOSS = ['land', 'storm', 'wreck'];
-const huntTimeFor = () => (20 + hz.need * 6 + (hz.level < 3 ? 6 : 0)) * 60;
-function nextHuntLevel(first) {
-  hz.level++; hz.lvl = hz.level - 1;
-  hz.world = HWORLDS[Math.min(HWORLDS.length - 1, Math.floor((hz.level - 1) / 3))];
-  if (hz.level % 3 === 0) startHuntBoss(); else { newWish(first); hz.time = huntTimeFor(); }
-  hz.pinIn = 420 + Math.floor(Math.random() * 300); newGoals(hz.level);
-  if (!first) levelBanner();
-}
-function startHuntBoss() {
-  const n = ++hz.bossN, kind = HBOSS[(n - 1) % HBOSS.length], max = 22 + n * 8;
-  hz.boss = { isBoss: true, kind, n, hp: max, max, show: max, x: W / 2, y: -160, ty: safeTop + 325, t: 0, sp: 0.011 + n * 0.0015, atk: 150, rate: Math.max(70, 125 - n * 8), hit: 0, face: 1, big: 2.4 };
-  hz.items = hz.items.filter(i => i.kind !== 'home'); hz.bolts = []; hz.time = 60 * 60;
-  say('b_' + kind, true); spookySound(); shake = 10; punch = 0.06; mEvent('h_bossSeen');
-}
-function huntTimer() {
-  hz.alt += (hz.world.alt - hz.alt) * 0.01;
-  if (hz.inv > 0) hz.inv--;
-  if (hz.party || (hz.boss && (hz.boss.dead || hz.boss.y < hz.boss.ty - 30))) return;
-  if (isOn('freeze') || (slowT > 0 && hz.t % 2)) return;   // Slow Time slows the clock too
-  hz.time--;
-  if (hz.time === 600) say('h_time');
-  if (hz.time > 0 && hz.time <= 600 && hz.time % 60 === 0) beep(1250, 1250, 0.05, 'square', 0.03);
-  if (hz.time <= 0) { hz.time = (hz.boss ? 30 : 15) * 60; hurtHunt('time'); if (!death) banner = { text: L("Time's up! More time added", 'الوقت خلص! زودنا وقت'), icon: '⏰', t: 90 }; }
-}
-function hurtHunt(type) {
-  if (death) return;
-  if (hz.inv > 0 && type !== 'time') return;
-  if (isOn('shield') || (type !== 'time' && isOn('turbo'))) { FX.shieldHit(); hz.inv = 20; return; }
-  gEvent('hit');
-  hz.inv = 70; combo = 0; shake = 12; punch = 0.05; redi.squash = 0.4;
-  if (hearts <= 1) { hearts = 0; killRedi(type, redi.x, huntFoot()); return; }
-  hearts--; sfx.miss(); setMood('scared', 60);
-  addPop(redi.x, huntFoot() - 120, type === 'time' ? L('⏰ -1 ❤️', '⏰ -١ ❤️') : type === 'zap' ? L('ZAP! -1 ❤️', 'اتكهربت! -١ ❤️') : L('OUCH! -1 ❤️', 'آي! -١ ❤️'), '#ff5a6e', 26);
-}
-function updateHuntBoss() {
-  const b = hz.boss; b.t++; if (b.hit > 0) b.hit--;
-  if (b.dead) { b.dt++; if (b.dt === 190) { hz.boss = null; nextHuntLevel(); } return; }
-  if (isOn('freeze') && b.y >= b.ty - 30) return;
-  b.y += (b.ty - b.y) * 0.04; b.x = W / 2 + Math.sin(b.t * b.sp) * (W / 2 - 100); b.face = redi.x > b.x ? 1 : -1;
-  if (b.y < b.ty - 30) return;   // still flying in
-  const rage = b.hp < b.max * 0.4;
-  if (--b.atk <= 0) { b.atk = Math.round(b.rate * (rage ? 0.6 : 1)); bossAttack(b, rage); }
-  for (const bo of hz.bolts) { bo.t++; if (bo.t === 50) { noise(0.3, 0.1, 2500); beep(90, 40, 0.3, 'sawtooth', 0.06); shake = 8; if (Math.abs(redi.x - bo.x) < 44) hurtHunt('zap'); } }
-  hz.bolts = hz.bolts.filter(bo => bo.t < 66);
-}
-function bossAttack(b, rage) {
-  const foot = huntFoot(), v = huntSpeed();
-  if (b.kind === 'land') {   // rent ghosts that home in on KWREDi
-    for (let i = 0; i < (rage ? 2 : 1); i++) { const tx = redi.x + (i ? (Math.random() - .5) * 180 : 0), vy = v * 0.75, steps = Math.max(20, (foot - 50 - b.y) / vy); ghosts.push({ fall: true, x: b.x, x0: b.x, dx: (tx - b.x) / steps, y: b.y + 30, vy, t: 0, sp: 0, face: 1, s: 0.8, ph: Math.random() * 6 }); }
-    spookySound(); addPop(b.x, b.y - 90, L('PAY THE RENT!', 'ادفع الإيجار!'), '#c9b6ff', 22);
-  } else if (b.kind === 'storm') {
-    hz.bolts.push({ x: redi.x, t: 0 }); if (rage) hz.bolts.push({ x: 40 + Math.random() * (W - 80), t: -14 });
-    beep(500, 900, 0.2, 'sine', 0.03);
-  } else {
-    const n = rage ? 3 : 2;
-    for (let i = 0; i < n; i++) { const tx = Math.max(40, Math.min(W - 40, redi.x + (i - (n - 1) / 2) * 95)), vy = v * 1.15, steps = Math.max(20, (foot - b.y) / vy); hz.items.push({ kind: 'brick', home: -1, x: b.x, x0: b.x, dx: (tx - b.x) / steps, y: b.y + 20, vy, t: 0, ph: 0 }); }
-    noise(0.2, 0.06, 300); addPop(b.x, b.y - 90, L('DEMOLITION!', 'هدّ!'), '#ffb46b', 22);
-  }
-}
-function drawBolts(foot) {
-  for (const bo of hz.bolts) {
-    if (bo.t < 0) continue;
-    if (bo.t < 50) { const a = 0.12 + 0.22 * Math.abs(Math.sin(bo.t * 0.3)); ctx.fillStyle = `rgba(255,60,80,${a})`; ctx.fillRect(bo.x - 42, 0, 84, foot + 12); txt('⚡', bo.x, foot - 140, 30, '#ffd166', 'center', true); }
-    else lightning(bo.x, hz.boss ? hz.boss.y + 30 : 0, bo.x, foot, 1 - (bo.t - 50) / 16, 9);
-  }
 }
 
 // ================= KEY MAZE (5th game) =================
@@ -1813,11 +1531,8 @@ function mzLos(x0, y0, x1, y1) { const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0
 function hurtMaze(type) {
   const m = mz; if (death || m.won) return; if (m.inv > 0 && type !== 'time') return;
   if (isOn('shield') || (type !== 'time' && (isOn('turbo') || isOn('freeze')))) { FX.shieldHit(); m.inv = Math.max(m.inv, 20); return; }
-  gEvent('hit');
-  shake = 12; punch = 0.05; redi.squash = 0.4; combo = 0;
-  if (hearts <= 1) { hearts = 0; killRedi(type, m.x - m.camX, m.y - m.camY + 40); return; }
-  hearts--; m.inv = 100; sfx.miss(); setMood('scared', 60);
-  addPop(m.x, m.y - 50, type === 'time' ? L('⏰ -1 ❤️', '⏰ -١ ❤️') : type === 'zap' ? L('ZAP! -1 ❤️', 'اتكهربت! -١ ❤️') : type === 'splat' ? L('SPLAT! -1 ❤️', 'طاخ! -١ ❤️') : type === 'fall' ? L('OOPS! -1 ❤️', 'وقعت! -١ ❤️') : L('BOO! -1 ❤️', 'بخ! -١ ❤️'), '#ff5a6e', 22);
+  if (!loseHeart(type, { time: '⏰', zap: L('ZAP!', 'اتكهربت!'), splat: L('SPLAT!', 'طاخ!'), fall: L('OOPS!', 'وقعت!'), ghost: L('BOO!', 'بخ!') }[type]) || hearts === 0) return;
+  m.inv = HURT_SAFE;
   if (type === 'ghost') say('g_boo', true);
 }
 function updateMaze() {
@@ -2090,13 +1805,12 @@ function drawMaze() {
     else if (!m.boss.dead) mzArrow(m.boss.x, m.boss.y, '👻');
   }
   drawSlowTime();
-  if (m.inv > 60 && m.inv % 8 < 4) { ctx.fillStyle = 'rgba(255,40,60,.12)'; ctx.fillRect(0, 0, W, H); }
   if (bubble && state === 'play' && !drawerS && !death) worldBubble(m.x - cx, m.y - cy - 46, true);
 }
 function drawMazeRedi(m) {
-  const blink = m.inv > 0 && Math.floor(m.inv / 5) % 2 === 0 && m.dashT <= 0, bob = (m.cur[0] || m.cur[1]) ? -Math.abs(Math.sin(m.walk)) * 3 : Math.sin(frames * 0.12) * 1, sk = SKINS[skinIdx].k;
+  const bob = (m.cur[0] || m.cur[1]) ? -Math.abs(Math.sin(m.walk)) * 3 : Math.sin(frames * 0.12) * 1, sk = SKINS[skinIdx].k;
   if (m.dashT > 0) for (let i = 3; i >= 1; i--) { ctx.globalAlpha = 0.14 * (4 - i); drawRedi(m.x - m.cur[0] * i * 12, m.y + 17 - m.cur[1] * i * 12, 0.17, { mood: 'party', skin: sk }); }
-  ctx.globalAlpha = blink ? 0.35 : 1;
+  ctx.globalAlpha = m.dashT > 0 ? 1 : hurtBlink();
   ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(m.x, m.y + 16, 15, 5, 0, 0, 7); ctx.fill();
   drawRedi(m.x, m.y + 17 + bob, 0.17, { mood: redi.mood, squash: redi.squash, tilt: m.cur[0] * 0.08, lookX: m.face * 0.7, lookY: m.cur[1] * 0.6, blink: redi.blink > 0, talk: redi.talk, skin: sk, glow: m.dashT > 0 ? '#ffd166' : null });
   drawAura(m.x, m.y - 1, 22);
@@ -2139,7 +1853,7 @@ function press(k, repeat) {
     else if ((death || mode === 'maze') && (k === ' ' || k === 'enter')) gameInput('tap');
     else if (mode === 'furnish' && (k === ' ' || k === 'enter')) { if (!repeat) gameInput('pick'); }
     else if (k === 'f' && mode !== 'furnish') zapNearest() || hitSkyPin();
-    else if (!repeat || (mode === 'hunt' && ['arrowleft', 'arrowright', 'a', 'd'].includes(k))) {
+    else if (!repeat) {
       const map = { arrowleft: 'left', a: 'left', arrowright: 'right', d: 'right', arrowup: 'up', w: 'up', arrowdown: 'down', s: 'down', ' ': 'down', enter: 'down' };
       if (map[k]) gameInput(map[k]);
     }
@@ -2221,7 +1935,7 @@ function update() {
   updateArcade();
   if (shake > 0) shake *= 0.85; if (shake < 0.3) shake = 0;
   if (flash > 0) flash--;
-  if (heartFx > 0) heartFx--;
+  heartTick();
   if (banner && --banner.t <= 0) banner = null;
   for (const p of pops) { p.y -= 0.8; p.life++; } pops = pops.filter(p => p.life < 60);
   if (death) { death.t++; deathTick(); if (death.t >= 170) { lastDeath = death.type; death = null; gameOver(); } return; }
@@ -2271,7 +1985,7 @@ function updateRedi() {
   if (state !== 'play' || paused) return;
   if (mode === 'furnish') { if (!fz.fly && r.moodT <= 0) { r.lookX *= 0.9; r.lookY *= 0.9; } return; }
   if (mode === 'maze') return;
-  if (mode === 'hunt') { if (!hz) return; const px = r.x; r.x += (hz.tx - r.x) * 0.2; r.tilt = Math.max(-0.3, Math.min(0.3, (r.x - px) * 0.035)); const it = hz.items.find(i => i.home === hz.wish.home) || hz.items[0]; r.lookY = -0.7; r.lookX = it ? Math.max(-1, Math.min(1, (it.x - r.x) / 120)) : 0; return; }
+  if (mode === 'hunt') { if (!hz) return; const px = r.x; r.x += (hz.tx - r.x) * 0.34; r.tilt = Math.max(-0.3, Math.min(0.3, (r.x - px) * 0.025)); const it = hz.items.find(isStar) || hz.items[0]; r.lookY = -0.7; r.lookX = it ? Math.max(-1, Math.min(1, (it.x - r.x) / 120)) : 0; return; }
   if (r.mode === 'ride' && cur) { r.x = cur.x + cur.w / 2; r.y = cur.y; }
   else if (r.mode === 'celebrate') { r.x += (r.cx - r.x) * 0.15; r.y += (r.cy - r.y) * 0.15; r.tilt = Math.sin(frames * 0.3) * 0.15; if (frames % 24 === 0) r.squash = 0.3; }
   else if (r.mode === 'hop' && cur) {
@@ -2665,7 +2379,9 @@ function drawWorld() {
   }
   // KWREDi
   const r = redi, bob = r.mode === 'ride' ? Math.sin(frames * 0.12) * 1.5 : 0;
+  if (!death) ctx.globalAlpha = hurtBlink();
   if (!death) drawRedi(r.x, r.y - cy + bob - 1, 0.36, { mood: r.mood, squash: r.squash, tilt: r.tilt, shape: r.shape, lookX: r.lookX, lookY: r.lookY, blink: r.blink > 0, talk: r.talk, aligned: r.aligned, skin: SKINS[skinIdx].k, glow: r.shapeT > 0 ? '#ffd166' : null });
+  ctx.globalAlpha = 1;
   if (!death) drawAura(r.x, r.y - cy - 28 + bob, 44);
   if (weapon && !death) drawWeapon(weapon.k, r.x + 26, r.y - cy - 28 + bob, 0.3);
   if (r.mood === 'dizzy') { for (let i = 0; i < 3; i++) { const a = frames * 0.12 + i * 2.1; ico('star', r.x + Math.cos(a) * 26, r.y - cy - 68 + Math.sin(a) * 7, 15); } }
