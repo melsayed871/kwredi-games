@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="icon-192.png">
+<title>KWREDi Games: player stats</title>
+<style>
+  :root { color-scheme: light; --page: #f5f4f3; --card: #fff; --ink: #19191b; --ink2: #5d5d63; --line: #e6e4e2; --played: #d0252f; --looked: #257de0; --btn: #b40101; --btnDeep: #7d0000; --soft: #f0eeec; --bad: #b3261e; }
+  @media (prefers-color-scheme: dark) { :root { color-scheme: dark; --page: #131315; --card: #1d1d20; --ink: #f1f0ef; --ink2: #a5a4a9; --line: #323237; --played: #eb6263; --looked: #338ced; --btn: #c8202c; --btnDeep: #7d0f17; --soft: #2a2a2f; --bad: #ff8a80; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.5 -apple-system, system-ui, 'Segoe UI', Roboto, sans-serif; }
+  [hidden] { display: none !important; }
+  main, #login { max-width: 1000px; margin: 0 auto; padding: 24px 20px 56px; }
+  h1, h2, p { margin: 0; }
+  h1 { font-size: 22px; line-height: 1.2; letter-spacing: -.01em; } h2 { font-size: 16px; line-height: 1.3; }
+  .sub { color: var(--ink2); font-size: 13px; }
+  button { font: 600 15px/1 inherit; font-family: inherit; color: var(--ink); background: var(--soft); border: 0; border-radius: 10px; padding: 12px 14px; min-height: 44px; cursor: pointer; }
+  button:hover { filter: brightness(.96); } button:disabled { opacity: .6; cursor: default; }
+  button.main { color: #fff; background: var(--btn); box-shadow: 0 4px 0 var(--btnDeep); } button.main:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--btnDeep); }
+  :focus-visible { outline: 3px solid var(--looked); outline-offset: 2px; }
+  input[type=password], input[type=text] { font: 16px/1.2 inherit; font-family: inherit; width: 100%; min-height: 48px; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--page); color: var(--ink); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 20px; min-width: 0; }
+  #login { min-height: 100vh; display: grid; place-items: center; } #login form { width: 100%; max-width: 380px; display: grid; gap: 14px; }
+  #login img { width: 72px; height: 72px; border-radius: 18px; } .err { color: var(--bad); font-weight: 600; min-height: 1.5em; } label.row { display: flex; align-items: center; gap: 10px; min-height: 32px; cursor: pointer; } label.row input { width: 20px; height: 20px; margin: 0; accent-color: var(--btn); }
+  header { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; } header img { width: 48px; height: 48px; border-radius: 12px; } header div { flex: 1; min-width: 180px; } header nav { display: flex; gap: 8px; }
+  #range { display: flex; gap: 4px; margin: 20px 0 16px; padding: 4px; background: var(--soft); border-radius: 12px; width: fit-content; max-width: 100%; } #range button { background: none; padding: 0 14px; } #range button[aria-pressed=true] { background: var(--card); box-shadow: 0 1px 3px rgba(0,0,0,.18); }
+  .grid { display: grid; gap: 14px; grid-template-columns: repeat(12, 1fr); } .grid > * { grid-column: span 12; }
+  #top { display: grid; gap: 18px; grid-template-columns: repeat(3, 1fr); } .fig b { display: block; font-size: 30px; line-height: 1.15; font-weight: 650; letter-spacing: -.02em; } .fig.hero b { font-size: 52px; line-height: 1; }
+  .fig span { color: var(--ink2); font-size: 13px; } .fig .k { display: flex; align-items: center; gap: 7px; color: var(--ink); font-size: 14px; font-weight: 600; margin-bottom: 4px; }
+  .dot { width: 10px; height: 10px; border-radius: 3px; flex: none; } .p { background: var(--played); } .l { background: var(--looked); }
+  #split { display: flex; gap: 2px; height: 28px; margin-top: 18px; } #split i { border-radius: 4px; color: #fff; font: 600 13px/28px inherit; font-family: inherit; font-style: normal; padding-left: 9px; white-space: nowrap; min-width: 3px; }
+  .legend { display: flex; gap: 16px; font-size: 13px; color: var(--ink2); } .legend span { display: flex; align-items: center; gap: 6px; }
+  .head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px 16px; flex-wrap: wrap; margin-bottom: 14px; }
+  #chart { position: relative; } #chart svg { display: block; width: 100%; height: 230px; overflow: visible; } #chart text { fill: var(--ink2); font-size: 12px; font-variant-numeric: tabular-nums; } #chart line { stroke: var(--line); } #chart .hit { fill: transparent; } #chart .hit:hover, #chart .hit.on { fill: var(--ink); fill-opacity: .05; }
+  #tip { position: absolute; top: 0; pointer-events: none; background: var(--ink); color: var(--card); border-radius: 10px; padding: 8px 11px; font-size: 13px; line-height: 1.45; white-space: nowrap; z-index: 2; }
+  .bars { display: grid; gap: 13px; } .bars .r { display: grid; grid-template-columns: 1fr auto; gap: 3px 12px; } .bars .n { font-weight: 600; overflow-wrap: anywhere; } .bars .v { font-variant-numeric: tabular-nums; font-weight: 600; } .bars .t { grid-column: 1 / -1; height: 8px; border-radius: 4px; background: var(--soft); } .bars .t i { display: block; height: 8px; border-radius: 0 4px 4px 0; min-width: 2px; } .bars .s { grid-column: 1 / -1; }
+  #four { display: grid; gap: 18px; grid-template-columns: repeat(2, 1fr); }
+  details summary { cursor: pointer; color: var(--ink2); font-size: 13px; padding: 10px 0 0; min-height: 34px; } .scroll { overflow-x: auto; } table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 13px; } th, td { text-align: right; padding: 7px 8px; border-top: 1px solid var(--line); white-space: nowrap; } th:first-child, td:first-child { text-align: left; } th { color: var(--ink2); font-weight: 600; }
+  #set { display: grid; gap: 14px; } #set form { display: flex; gap: 10px; flex-wrap: wrap; } #set form input { flex: 1; min-width: 200px; }
+  #names { display: grid; gap: 4px 24px; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); max-height: 420px; overflow-y: auto; } #names div { display: flex; align-items: center; gap: 12px; min-height: 52px; border-top: 1px solid var(--line); } #names p { flex: 1; min-width: 0; } #names b { display: block; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #names .off b { color: var(--ink2); text-decoration: line-through; } #names button { padding: 0 14px; font-size: 14px; }
+  .empty { color: var(--ink2); padding: 8px 0; }
+  @media (min-width: 760px) { .w7 { grid-column: span 7; } .w5 { grid-column: span 5; } .w4 { grid-column: span 4; } #four { grid-template-columns: repeat(4, 1fr); } .fig.hero b { font-size: 60px; } }
+  @media (max-width: 480px) { main { padding: 18px 16px 48px; } .card { padding: 16px; } #top { grid-template-columns: 1fr 1fr; } #top .hero { grid-column: 1 / -1; } #range { width: 100%; } #range button { flex: 1; padding: 0 4px; } }
+</style>
+</head>
+<body>
+<div id="login"><form class="card" id="lf">
+  <img src="icon-192.png" alt=""><div><h1>KWREDi Games stats</h1><p class="sub">Enter the password to see who played.</p></div>
+  <input type="text" name="username" value="kwredi-stats" autocomplete="username" hidden>
+  <input type="password" id="pw" name="password" aria-label="Password" placeholder="Password" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" required>
+  <label class="row"><input type="checkbox" id="eye"> Show password</label>
+  <button class="main" id="go">Open stats</button><p class="err" id="le" role="alert"></p>
+</form></div>
+
+<main hidden>
+  <header><img src="icon-192.png" alt=""><div><h1>KWREDi Games stats</h1><p class="sub" id="upd"></p></div><nav><button id="ref" type="button">Refresh</button><button id="out" type="button">Sign out</button></nav></header>
+  <div id="range" role="group" aria-label="Time range"><button type="button" data-d="1">Today</button><button type="button" data-d="7">7 days</button><button type="button" data-d="30">30 days</button><button type="button" data-d="0">All time</button></div>
+  <p class="err" id="me" role="alert" hidden></p>
+  <div class="grid">
+    <section class="card" aria-label="People">
+      <div id="top"></div><div id="split" role="img"></div>
+    </section>
+    <section class="card"><div class="head"><h2 id="ct"></h2><div class="legend"><span><i class="dot p"></i>Played</span><span><i class="dot l"></i>Only looked</span></div></div>
+      <div id="chart"></div><details><summary>Show as a table</summary><div class="scroll"><table id="tab"></table></div></details></section>
+    <section class="card"><div id="four"></div></section>
+    <section class="card w7"><div class="head"><h2>Games played</h2></div><div class="bars" id="games"></div></section>
+    <section class="card w5"><div class="head"><h2>Where people came from</h2></div><div class="bars" id="src"></div></section>
+    <section class="card w7"><div class="head"><h2>Device</h2></div><div class="bars" id="dev"></div></section>
+    <section class="card w5"><div class="head"><h2>Language</h2></div><div class="bars" id="lan"></div></section>
+    <section class="card"><div class="head"><h2>Leaderboard names</h2><span class="sub" id="nc"></span></div><div id="names"></div></section>
+    <section class="card" id="set"><h2>Settings</h2>
+      <label class="row"><input type="checkbox" id="noc"> Don't count this device (so your own visits stay out of the numbers)</label>
+      <form id="pf"><input type="text" name="username" value="kwredi-stats" autocomplete="username" hidden><input type="password" id="np" aria-label="New password" placeholder="New password (10 characters or more)" minlength="10" maxlength="72" autocomplete="new-password" required><button id="pb">Change password</button></form><p class="sub" id="ps" role="status"></p>
+      <p class="sub">One person is one browser on one device, so the same person on a phone and a laptop counts as two. Counting started on <span id="since"></span>. Visits with counting switched off, or blocked by an ad blocker, are missing. Days follow Cairo time.</p>
+    </section>
+  </div>
+</main>
+
+<script>
+'use strict';
+const API = 'https://ssncgcipqpuenorsbbdp.supabase.co/functions/v1/kwredi-players';
+const $ = id => document.getElementById(id), main = document.querySelector('main');
+const mem = { get: k => { try { return sessionStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { v === null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v); } catch (e) {} } };
+let pass = mem.get('kst-stats') || '', days = 7, data = null, seq = 0;
+const GAMES = { tower: 'Sky Tower', compound: 'Compound', furnish: 'Home Setup', hunt: 'Home Hunt', maze: 'Key Maze' };
+const WHY = { password: 'That password is not right.', wait: 'Too many tries. Wait a minute, then try again.', short: 'Use 10 to 72 characters.', server: 'The stats server had a problem. Try again in a moment.', net: 'Could not reach the stats server. Check your internet and try again.' };
+const num = n => Number(n || 0).toLocaleString('en-US'), pct = (a, b) => b ? Math.round(a / b * 100) : 0, many = (n, one, more) => `${num(n)} ${n === 1 ? one : more}`;
+const time = s => { s = Math.round(s || 0); return s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${Math.floor(s / 3600)} h ${Math.round(s % 3600 / 60)} min`; };
+function el(tag, cls, text, ...kids) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; e.append(...kids); return e; }
+function svg(tag, at, text) { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in at) e.setAttribute(k, at[k]); if (text != null) e.textContent = text; return e; }
+
+async function ask(body) {
+  let r; try { r = await fetch(API, { method: 'POST', body: JSON.stringify(body) }); } catch (e) { return { ok: false, why: 'net' }; }
+  try { return await r.json(); } catch (e) { return { ok: false, why: 'server' }; }
+}
+async function load() {
+  const n = ++seq; $('ref').disabled = true;
+  const d = await ask({ a: 'stats', pass, days });
+  if (n !== seq) return false;
+  $('ref').disabled = false;
+  if (!d.ok) {
+    if (d.why === 'password') { signOut(); $('le').textContent = WHY.password; } else { const box = main.hidden ? $('le') : $('me'); box.hidden = false; box.textContent = WHY[d.why] || WHY.server; }
+    return false;
+  }
+  data = d; mem.set('kst-stats', pass); $('me').hidden = true; $('login').hidden = true; main.hidden = false; draw(); return true;
+}
+function signOut() { pass = ''; data = null; seq++; mem.set('kst-stats', null); main.hidden = true; $('login').hidden = false; $('pw').value = ''; $('le').textContent = ''; $('ref').disabled = false; }
+
+function figure(label, value, note, dot, hero) { const k = el('div', 'k'); if (dot) k.append(el('i', 'dot ' + dot)); k.append(label); return el('div', 'fig' + (hero ? ' hero' : ''), null, k, el('b', '', value), el('span', '', note)); }
+function change(now, before) {
+  if (before == null) return ''; const span = days === 1 ? 'yesterday' : `the ${days} days before`;
+  return now === before ? `Same as ${span}` : `${num(Math.abs(now - before))} ${now > before ? 'more' : 'fewer'} than ${span}`;
+}
+function bars(box, rows, color, none) {
+  box.textContent = ''; if (!rows.length) { box.append(el('p', 'empty', none)); return; }
+  const top = Math.max(...rows.map(r => r.n), 1);
+  for (const r of rows) { const fill = el('i', color); fill.style.width = r.n / top * 100 + '%'; box.append(el('div', 'r', null, el('span', 'n', r.name), el('span', 'v', num(r.n)), el('div', 't', null, fill), ...(r.note ? [el('span', 's sub', r.note)] : []))); }
+}
+const when = t => new Date(t + ':00Z'), fmt = (t, o) => when(t).toLocaleString('en-GB', { timeZone: 'UTC', ...o });
+const longDate = t => data.unit === 'hour' ? `${fmt(t, { hour: '2-digit', minute: '2-digit' })} to ${String((when(t).getUTCHours() + 1) % 24).padStart(2, '0')}:00` : (data.unit === 'week' ? 'Week of ' : '') + fmt(t, { weekday: data.unit === 'week' ? undefined : 'short', day: 'numeric', month: 'short' });
+
+function draw() {
+  const d = data, looked = d.visitors - d.players;
+  for (const b of $('range').children) b.setAttribute('aria-pressed', String(+b.dataset.d === days));
+  $('upd').textContent = `Updated ${new Date(d.now).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}` + (d.last ? ` · last activity ${new Date(d.last).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : '');
+  $('since').textContent = new Date(d.since).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+  $('top').replaceChildren(
+    figure('Opened the game', num(d.visitors), change(d.visitors, d.prev_visitors) || many(d.visits, 'visit', 'visits'), '', true),
+    figure('Played', num(d.players), change(d.players, d.prev_players) || `${pct(d.players, d.visitors)}% of people`, 'p'),
+    figure('Only looked', num(looked), d.visitors ? `${pct(looked, d.visitors)}% left without playing` : 'Opened it, no game started', 'l'));
+  const sp = $('split'); sp.textContent = ''; sp.hidden = !d.visitors; sp.setAttribute('aria-label', `${num(d.players)} played, ${num(looked)} only looked`);
+  for (const [n, c, name] of [[d.players, 'p', 'Played'], [looked, 'l', 'Only looked']]) if (n) { const share = n / d.visitors, i = el('i', c, share > 0.14 ? pct(n, d.visitors) + '%' : ''); i.style.flex = `${share} 1 0`; if (share <= 0.14) i.style.padding = 0; i.title = `${name}: ${num(n)} (${pct(n, d.visitors)}%)`; sp.append(i); }
+  $('ct').textContent = { hour: 'People by hour', day: 'People by day', week: 'People by week' }[d.unit];
+  chart(); table();
+  $('four').replaceChildren(
+    figure('Games started', num(d.plays), many(d.visits, 'visit', 'visits')),
+    figure('Games per player', d.players ? (d.plays / d.players).toFixed(1) : '0', 'average'),
+    figure('Time per game', time(d.plays ? d.secs / d.plays : 0), `${time(d.secs)} in total`),
+    figure('Came back', num(d.came_back), `${pct(d.came_back, d.visitors)}% came on 2 or more days`));
+  bars($('games'), d.games.map(g => ({ name: GAMES[g.game] || g.game, n: g.plays, note: `${many(g.players, 'player', 'players')} · ${time(g.secs)} on average · best ${num(g.best)}` })), 'p', 'No games started in this period yet.');
+  const none = 'No visits in this period yet.', src = {};
+  for (const s of d.sources) { const k = /instagram|^ig$/.test(s.source) ? 'Instagram' : /facebook|^fb/.test(s.source) ? 'Facebook' : /whatsapp/.test(s.source) ? 'WhatsApp' : /tiktok/.test(s.source) ? 'TikTok' : /^google\./.test(s.source) ? 'Google search' : s.source || 'Direct link or home screen'; src[k] = (src[k] || 0) + s.n; }
+  bars($('src'), Object.entries(src).sort((a, b) => b[1] - a[1]).map(([name, n]) => ({ name, n })), 'l', none);
+  bars($('dev'), [['phone', 'Phone'], ['tablet', 'Tablet'], ['computer', 'Computer']].filter(([k]) => d.devices[k]).map(([k, name]) => ({ name, n: d.devices[k] })), 'l', none);
+  if (d.installed) $('dev').append(el('p', 'sub', `${many(d.installed, 'person', 'people')} opened it from the home screen.`));
+  names();
+  bars($('lan'), [['ar', 'Arabic'], ['en', 'English']].filter(([k]) => d.langs[k]).map(([k, name]) => ({ name, n: d.langs[k] })), 'l', none);
+}
+/** Every saved nickname. Hiding one takes it off the leaderboard for everybody. */
+function names() {
+  const list = data.names || [], box = $('names'); $('nc').textContent = list.length ? many(list.length, 'name', 'names') : ''; box.textContent = '';
+  if (!list.length) { box.append(el('p', 'empty', 'Nobody has saved a name yet.')); return; }
+  for (const x of list) {
+    const b = el('button', '', x.hidden ? 'Show' : 'Hide'); b.type = 'button'; b.setAttribute('aria-label', `${x.hidden ? 'Show' : 'Hide'} ${x.n}`);
+    b.onclick = async () => { b.disabled = true; const r = await ask({ a: 'hide', pass, name: x.n, ...(x.hidden ? { off: 1 } : {}) }); if (r.ok) { x.hidden = !x.hidden; names(); } else { b.disabled = false; $('me').hidden = false; $('me').textContent = WHY[r.why] || WHY.server; } };
+    const n = el('b', '', x.n); n.dir = 'auto'; box.append(el('div', x.hidden ? 'off' : '', null, el('p', '', null, n, el('span', 'sub', `Level ${x.l} · ${many(x.plays, 'game', 'games')}${x.hidden ? ' · hidden' : ''}`)), b));
+  }
+}
+function chart() {
+  const box = $('chart'), s = data.series, w = Math.max(280, box.clientWidth), h = 230, L = 34, R = 4, T = 10, Bt = 26, ih = h - T - Bt, iw = w - L - R;
+  const raw = Math.max(...s.map(p => p.visitors), 1), mag = Math.pow(10, Math.floor(Math.log10(raw / 4 || 1))), step = Math.max(1, [1, 2, 5, 10].map(m => m * mag).find(m => m * 4 >= raw) || 10 * mag), top = Math.max(step * Math.ceil(raw / step), step);
+  const g = svg('svg', { viewBox: `0 0 ${w} ${h}`, role: 'img', 'aria-label': 'People who played and people who only looked. The same numbers are in the table below.' }), y = v => T + ih - v / top * ih;
+  for (let v = 0; v <= top; v += step) g.append(svg('line', { x1: L, x2: w - R, y1: y(v), y2: y(v) }), svg('text', { x: L - 8, y: y(v) + 4, 'text-anchor': 'end' }, num(v)));
+  const band = iw / s.length, bw = Math.min(24, Math.max(2, band * 0.62)), every = Math.max(1, Math.ceil(s.length / Math.floor(iw / 58)));
+  const col = (x, y0, hh, cls, round) => { const r = round ? Math.min(4, hh, bw / 2) : 0; return svg('path', { d: `M${x} ${y0 + hh}V${y0 + r}Q${x} ${y0} ${x + r} ${y0}H${x + bw - r}Q${x + bw} ${y0} ${x + bw} ${y0 + r}V${y0 + hh}Z`, fill: `var(--${cls})` }); };
+  const tip = el('div'); tip.id = 'tip'; tip.hidden = true;
+  s.forEach((p, i) => {
+    const cx = L + band * (i + 0.5), x = cx - bw / 2, look = p.visitors - p.players, hp = p.players / top * ih, hl = look / top * ih, gap = hp && hl > 3 ? 2 : 0;
+    if (hp) g.append(col(x, y(p.players), hp, 'played', !look)); if (hl) g.append(col(x, y(p.visitors), hl - gap, 'looked', true));
+    if ((s.length - 1 - i) % every === 0) g.append(svg('text', { x: cx, y: h - 6, 'text-anchor': i === s.length - 1 && cx + 22 > w ? 'end' : 'middle' }, fmt(p.t, data.unit === 'hour' ? { hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short' })));
+    const hit = svg('rect', { class: 'hit', x: L + band * i, y: T, width: band, height: ih, rx: 4 });
+    const show = () => { for (const q of g.querySelectorAll('.on')) q.classList.remove('on'); hit.classList.add('on'); tip.replaceChildren(el('b', '', longDate(p.t)), el('div', '', `${num(p.players)} played`), el('div', '', `${num(look)} only looked`), el('div', '', many(p.plays, 'game', 'games'))); tip.hidden = false; const k = box.clientWidth / w; tip.style.left = Math.max(0, Math.min(box.clientWidth - tip.offsetWidth, cx * k - tip.offsetWidth / 2)) + 'px'; };
+    hit.addEventListener('pointerenter', show); hit.addEventListener('pointerdown', show); g.append(hit);
+  });
+  g.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch') { tip.hidden = true; for (const q of g.querySelectorAll('.on')) q.classList.remove('on'); } });
+  box.replaceChildren(g, tip);
+}
+function table() {
+  const row = (tag, c) => el('tr', '', null, ...c.map(t => el(tag, '', t)));
+  $('tab').replaceChildren(el('thead', '', null, row('th', [{ hour: 'Hour', day: 'Day', week: 'Week' }[data.unit], 'Opened', 'Played', 'Only looked', 'Games'])), el('tbody', '', null, ...[...data.series].reverse().map(p => row('td', [longDate(p.t), num(p.visitors), num(p.players), num(p.visitors - p.players), num(p.plays)]))));
+}
+
+$('lf').onsubmit = async e => { e.preventDefault(); pass = $('pw').value.trim(); if (!pass) return; $('go').disabled = true; $('go').textContent = 'Opening…'; $('le').textContent = ''; const ok = await load(); $('go').disabled = false; $('go').textContent = 'Open stats'; if (!ok) $('pw').select(); };
+$('eye').onchange = e => { $('pw').type = e.target.checked ? 'text' : 'password'; };
+$('range').onclick = e => { const b = e.target.closest('button'); if (!b) return; days = +b.dataset.d; for (const q of $('range').children) q.setAttribute('aria-pressed', String(q === b)); load(); };
+$('ref').onclick = load; $('out').onclick = signOut;
+$('noc').onchange = e => { try { e.target.checked ? localStorage.setItem('kst-nocount', '1') : localStorage.removeItem('kst-nocount'); } catch (x) {} };
+try { $('noc').checked = localStorage.getItem('kst-nocount') === '1'; } catch (e) {}
+$('pf').onsubmit = async e => {
+  e.preventDefault(); const next = $('np').value.trim(); $('pb').disabled = true;
+  const r = next.length < 10 ? { ok: false, why: 'short' } : await ask({ a: 'pass', pass, next }); $('pb').disabled = false;
+  if (r.ok) { pass = next; mem.set('kst-stats', pass); $('np').value = ''; $('ps').textContent = 'Password changed. Use the new one from now on.'; } else $('ps').textContent = WHY[r.why] || WHY.server;
+};
+let rz = 0; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (data && !main.hidden) chart(); }, 120); });
+setInterval(() => { if (!main.hidden && !document.hidden) load(); }, 60000);
+if (pass) load();
+</script>
+</body>
+</html>

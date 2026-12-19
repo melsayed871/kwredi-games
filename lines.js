@@ -94,4 +94,19 @@ window.KW_LINES = {
   d_zap:   { en: 'Zapped! My hair is everywhere!', ar: 'اتكهربت! شعري وقف!' },
   d_time:  { en: "Time's up! Five more minutes...", ar: 'الوقت خلص! خمس دقايق كمان...' },
   d_fall:  { en: 'Wheeeee! Catch me!', ar: 'وييييي! حد يمسكني!' },
+
+  // ---- How to play (also the explainer video) and the arcade moments ----
+  q_hi:      { en: 'Five games, one hero: me! Let me show you how to play.', ar: 'خمس ألعاب وبطل واحد: أنا! تعالى أوريك نلعب إزاي.' },
+  q_tower:   { en: 'Sky Tower: tap to drop each floor right on top. Perfect drops build your combo!', ar: 'برج السما: دوس عشان تنزّل الدور فوق اللي تحته بالظبط. كل نزلة مظبوطة تكبّر الكومبو!' },
+  q_compound:{ en: 'Compound: swipe to steer the crane, tap to drop, and sell every home!', ar: 'الكمبوند: اسحب عشان تحرّك الونش، ودوس عشان تنزّل، وبيع كل البيوت!' },
+  q_furnish: { en: 'Home Setup: swipe each item to its room before the time runs out!', ar: 'جهّز الشقة: اسحب كل حاجة لأوضتها قبل ما الوقت يخلص!' },
+  q_hunt:    { en: 'Home Hunt: drag me under the home the family wants, and zap the ghosts!', ar: 'دوّر على بيتك: حرّكني تحت البيت اللي العيلة عايزاه، واضرب الأشباح!' },
+  q_maze:    { en: 'Key Maze: swipe to run, tap to dash, grab every key and beat the boss!', ar: 'متاهة المفاتيح: اسحب عشان أجري، ودوس عشان أنطلق، ولمّ كل المفاتيح واهزم الوحش!' },
+  q_combo:   { en: 'Keep your combo going for a rampage! Smash piñatas and grab the powers!', ar: 'خلّي الكومبو شغال وادخل في الهيجان! كسّر البينياتا ولمّ القوى!' },
+  q_end:     { en: 'How far can you get? Play free, right now!', ar: 'هتوصل لفين؟ العب ببلاش دلوقتي!' },
+  r_rampage: { en: 'Rampage! Nobody can stop me!', ar: 'هيجان! محدش يقدر يوقفني!' },
+  r_pinata:  { en: 'A piñata! Smash it!', ar: 'بينياتا! كسّرها!' },
+  r_gold:    { en: 'A golden ghost! Get him!', ar: 'شبح دهبي! امسكه!' },
+  r_level:   { en: 'Level up! I feel bigger already!', ar: 'مستوى جديد! حاسس إني كبرت!' },
+  r_box:     { en: 'A prize box! Tap it, tap it!', ar: 'صندوق هدايا! دوس عليه!' },
 };

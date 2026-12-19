@@ -1,4 +1,30 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>KWREDi Games: Privacy</title>
-<style>body{font:16px/1.6 -apple-system,system-ui,sans-serif;max-width:680px;margin:40px auto;padding:0 20px;color:#171719}h1{color:#B40101}</style></head>
-<body><h1>Privacy</h1><p>KWREDi Games collects no personal data. There are no accounts, ads, trackers or analytics.</p>
-<p>Your best scores, keys, unlocked districts, skins and language choice are saved only on your own device (browser storage) and never leave it.</p></body></html>
+<style>body{font:16px/1.6 -apple-system,system-ui,sans-serif;max-width:680px;margin:40px auto;padding:0 20px;color:#171719;background:#fff}h1,h2{color:#B40101}button{font:600 16px -apple-system,system-ui,sans-serif;padding:12px 18px;border:0;border-radius:12px;background:#171719;color:#fff;cursor:pointer}#s{font-weight:600}</style></head>
+<body><h1>Privacy</h1>
+<p>KWREDi Games has no accounts and no ads, and it never asks for your real name, phone number or email.</p>
+<p>Your best scores, keys, looks and language choice are saved on your own device (browser storage).</p>
+<h2>The leaderboard</h2>
+<p>You can play without it. If you choose to save a nickname, everyone who opens the leaderboard can see that nickname, your best scores, your KWREDi look and your player level. They are stored with the random number made for your device, so your place stays yours. Please use a nickname and not your full name, and ask a parent first if you are a child. We may hide a name that is rude.</p>
+<p id="n"></p><p><button id="f" type="button" hidden>Remove my name from the leaderboard</button></p>
+<h2>What we count</h2>
+<p>The web version counts visits and games so we know how many people play. It sends: a random number made for your device, whether it is a phone, tablet or computer, the language you chose, the name of the site that linked you here, which game you started, your score and how long you played. The random number is not used on any other site, and it is not linked to a name unless you save one for the leaderboard.</p>
+<p>Like any website, the services that host the game (GitHub) and the counts (Supabase) see your internet address for technical reasons and may keep it in their logs for a short time. We do not add it to our counts. Game fonts load from Google Fonts.</p>
+<h2>Turn counting off</h2>
+<p id="s"></p><p><button id="b" type="button"></button></p>
+<p>Counting also stays off if your browser sends the Global Privacy Control signal. If you saved a nickname, your scores are still sent for the leaderboard, but they are left out of the counts.</p>
+<script>
+const K = 'kst-nocount', off = () => { try { return localStorage.getItem(K) === '1'; } catch (e) { return false; } };
+const name = () => { try { return localStorage.getItem('kst-name') || ''; } catch (e) { return ''; } };
+const show = () => { s.textContent = off() ? 'Counting is OFF on this device.' : 'Counting is ON on this device.'; b.textContent = off() ? 'Count this device again' : "Don't count this device"; };
+const s = document.getElementById('s'), b = document.getElementById('b');
+b.onclick = () => { try { if (off()) localStorage.removeItem(K); else { localStorage.setItem(K, '1'); if (!name()) localStorage.removeItem('kst-visitor'); } } catch (e) {} show(); };
+show();
+const n = document.getElementById('n'), f = document.getElementById('f');
+const who = () => { n.textContent = name() ? `Your nickname on this device: ${name()}` : 'You have not saved a nickname on this device.'; f.hidden = !name(); }; who();
+f.onclick = async () => {
+  f.disabled = true; let ok = false;
+  try { ok = (await (await fetch('https://ssncgcipqpuenorsbbdp.supabase.co/functions/v1/kwredi-players', { method: 'POST', body: JSON.stringify({ a: 'forget', v: localStorage.getItem('kst-visitor') }) })).json()).ok; } catch (e) {}
+  f.disabled = false; if (!ok) { n.textContent = 'That did not work. Check your internet and try again.'; return; }
+  try { localStorage.removeItem('kst-name'); } catch (e) {} who(); n.textContent = 'Done. Your nickname and scores are off the leaderboard.';
+};
+</script></body></html>

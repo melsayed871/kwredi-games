@@ -1,0 +1,10 @@
+{
+  "menu":     { "file": "menu.mp3",     "dur": 52.3637 },
+  "xmas":     { "file": "xmas.mp3",     "dur": 62.3 },
+  "tower":    { "file": "tower.mp3",    "dur": 45.7142 },
+  "compound": { "file": "compound.mp3", "dur": 75.1304 },
+  "furnish":  { "file": "furnish.mp3",  "dur": 75 },
+  "hunt":     { "file": "hunt.mp3",     "dur": 41.7384 },
+  "maze":     { "file": "maze.mp3",     "dur": 73.8459 },
+  "boss":     { "file": "boss.mp3",     "dur": 68.5711 }
+}
