@@ -56,7 +56,7 @@ function keyBomb() {
 
 // ================= Combos =================
 const RAMP = [
-  { at: 5,  en: 'RAMPAGE!',     ar: 'هيجان!',        c: '#ff8a3d' },
+  { at: 5,  en: 'RAMPAGE!',     ar: 'لعب شديد!',     c: '#ff8a3d' },
   { at: 10, en: 'UNSTOPPABLE!', ar: 'محدش يوقفك!',   c: '#ff3d7f' },
   { at: 15, en: 'LEGENDARY!',   ar: 'أسطورة!',       c: '#b07bff' },
   { at: 25, en: 'SKY KING!',    ar: 'ملك السما!',    c: '#ffd166' },
