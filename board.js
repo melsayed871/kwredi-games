@@ -24,7 +24,7 @@ async function boardGet(g, w = 'week', fresh = false) {
 }
 function boardKeep(d) {
   BOARD.cache[d.g + '|' + d.w] = { at: Date.now(), d };
-  if (myName() && d.name === null) store.set('kst-name', ''); else if (d.name && d.name !== myName()) store.set('kst-name', d.name);   // removed or changed on the server
+  if (myName() && d.name === null && !store.get('kst-name-wait')) store.set('kst-name', ''); else if (d.name && d.name !== myName()) store.set('kst-name', d.name);   // removed or changed on the server
 }
 
 // ================= While you play: the next player to beat =================
@@ -189,11 +189,11 @@ async function boardSave() {
   if ([...name].length < 2) return fail('short'); if (name === myName()) { BOARD.edit = false; boardDraw(); return; }
   btn.disabled = true; const d = await boardAsk({ a: 'name', v: crewMe(), name, k: SKINS[skinIdx].k, x: String(player().lv) });
   if (!d.ok) return fail(d.why);
-  store.set('kst-name', d.name || name); BOARD.edit = false; BOARD.err = ''; BOARD.typed = ''; BOARD.cache = {}; FX.fanfare(); setMood('party', 120); if (first) { addKeys(25); toast(L('Welcome to the leaderboard!', 'أهلًا بيك في لوحة الأبطال!'), '🏆', L('+25 keys for joining', '+٢٥ مفتاح هدية')); }
+  store.set('kst-name', d.name || name); store.set('kst-name-wait', ''); store.set('kst-welcomed', '1'); const gift = first && nameGift(); BOARD.edit = false; BOARD.err = ''; BOARD.typed = ''; BOARD.cache = {}; FX.fanfare(); setMood('party', 120); if (first) toast(L('Welcome to the leaderboard!', 'أهلًا بيك في لوحة الأبطال!'), '🏆', gift ? L('+25 keys for joining', '+٢٥ مفتاح هدية') : L('Your name is saved', 'اسمك اتحفظ'));
   if (BOARD.over && BOARD.over.state !== 'web') { const O = BOARD.over; boardGet(O.g, 'week', true).then(q => { if (q.ok && BOARD.over === O) { O.d = q; O.state = 'ok'; O.t = 0; } }); }
   if (BOARD.open) { boardDraw(); boardLoad(true); }
 }
 async function boardForget() {
   const d = await boardAsk({ a: 'forget', v: crewMe() }); if (!d.ok) { BOARD.sure = false; BOARD.d = d; boardList(); FX.no(); return; }
-  store.set('kst-name', ''); BOARD.cache = {}; BOARD.sure = false; BOARD.over = null; FX.release(); if (BOARD.open) { boardDraw(); boardLoad(true); }
+  store.set('kst-name', ''); store.set('kst-name-wait', ''); store.set('kst-welcomed', '1'); BOARD.cache = {}; BOARD.sure = false; BOARD.over = null; FX.release(); if (BOARD.open) { boardDraw(); boardLoad(true); }
 }

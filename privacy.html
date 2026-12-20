@@ -3,12 +3,12 @@
 <style>body{font:16px/1.6 -apple-system,system-ui,sans-serif;max-width:680px;margin:40px auto;padding:0 20px;color:#171719;background:#fff}h1,h2{color:#B40101}button{font:600 16px -apple-system,system-ui,sans-serif;padding:12px 18px;border:0;border-radius:12px;background:#171719;color:#fff;cursor:pointer}#s{font-weight:600}</style></head>
 <body><h1>Privacy</h1>
 <p>KWREDi Games has no accounts and no ads, and it never asks for your real name, phone number or email.</p>
-<p>Your best scores, keys, looks and language choice are saved on your own device (browser storage).</p>
-<h2>The leaderboard</h2>
-<p>You can play without it. If you choose to save a nickname, everyone who opens the leaderboard can see that nickname, your best scores, your KWREDi look and your player level. They are stored with the random number made for your device, so your place stays yours. Please use a nickname and not your full name, and ask a parent first if you are a child. We may hide a name that is rude.</p>
+<p>Your best scores, keys, shop items, decorations and language choice are saved on your own device (browser storage). Everything in the shop costs keys that you win by playing. Nothing costs real money.</p>
+<h2>Your player name and the leaderboard</h2>
+<p>The first time you open the games we ask for a player name. Use a nickname and not your full name, or tap the dice and we pick one for you. Ask a parent first if you are a child. Everyone who opens the leaderboard can see that nickname, your best scores, your KWREDi look and your player level. They are stored with the random number made for your device, so your place stays yours, and so the people who run KWREDi Games can see which nickname played which games. You can change or remove your name at any time, and keep playing without one after that. We may hide a name that is rude.</p>
 <p id="n"></p><p><button id="f" type="button" hidden>Remove my name from the leaderboard</button></p>
 <h2>What we count</h2>
-<p>The web version counts visits and games so we know how many people play. It sends: a random number made for your device, whether it is a phone, tablet or computer, the language you chose, the name of the site that linked you here, which game you started, your score and how long you played. The random number is not used on any other site, and it is not linked to a name unless you save one for the leaderboard.</p>
+<p>The web version counts visits and games so we know how many people play. It sends: a random number made for your device, whether it is a phone, tablet or computer, the language you chose, the name of the site that linked you here, which game you started, your score and how long you played. The random number is not used on any other site, and the only name it is linked to is the nickname you gave.</p>
 <p>Like any website, the services that host the game (GitHub) and the counts (Supabase) see your internet address for technical reasons and may keep it in their logs for a short time. We do not add it to our counts. Game fonts load from Google Fonts.</p>
 <h2>Turn counting off</h2>
 <p id="s"></p><p><button id="b" type="button"></button></p>
@@ -26,6 +26,6 @@ f.onclick = async () => {
   f.disabled = true; let ok = false;
   try { ok = (await (await fetch('https://ssncgcipqpuenorsbbdp.supabase.co/functions/v1/kwredi-players', { method: 'POST', body: JSON.stringify({ a: 'forget', v: localStorage.getItem('kst-visitor') }) })).json()).ok; } catch (e) {}
   f.disabled = false; if (!ok) { n.textContent = 'That did not work. Check your internet and try again.'; return; }
-  try { localStorage.removeItem('kst-name'); } catch (e) {} who(); n.textContent = 'Done. Your nickname and scores are off the leaderboard.';
+  try { localStorage.removeItem('kst-name'); localStorage.removeItem('kst-name-wait'); localStorage.setItem('kst-welcomed', '1'); } catch (e) {} who(); n.textContent = 'Done. Your nickname and scores are off the leaderboard.';
 };
 </script></body></html>

@@ -249,12 +249,14 @@ function drawHunt() {
   drawBackdrop(-(H - safeBottom - 30), hz.alt);
   ctx.save(); if (shake) ctx.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake);
   const foot = huntFoot(), r = redi, cardY = safeTop + 92;
+  if (decorOn('lights')) { for (const x of [10, W - 10]) { line([[x, foot + 4], [x, foot - 178]], '#5b3b2c', 6); disc(x, foot - 181, 6, '#ffc83d'); } drawGarland(decorOn('lights'), 10, W - 10, foot - 176, 3, 20, 1); }
   if (hz.party > 0) drawHuntParty();
   if (!hz.party) { for (const it of hz.items) if (isStar(it)) huntMark(it.x, it.y, foot, '#ffd166'); for (const g of ghosts) if (liveGhost(g)) huntMark(g.x, g.y, foot, '#ff3045'); }
   for (const it of hz.items) if (!isStar(it)) drawHuntItem(it);
   for (const it of hz.items) if (isStar(it)) drawHuntItem(it);
   if (hz.boss) drawBigGhost(hz.boss, hz.boss.x, hz.boss.y, 1);
   ctx.fillStyle = 'rgba(255,255,255,.25)'; ctx.beginPath(); ctx.ellipse(r.x, foot + 4, 50, 9, 0, 0, 7); ctx.fill();
+  drawTrail(); drawBuddy();
   if (!death) { ctx.save(); ctx.globalAlpha = hurtBlink(); drawRedi(r.x, foot + Math.sin(frames * 0.15) * 1.5, 0.46, { mood: r.mood, squash: r.squash, tilt: r.tilt, lookX: r.lookX, lookY: r.lookY, blink: r.blink > 0, talk: r.talk, skin: SKINS[skinIdx].k }); ctx.restore(); drawAura(r.x, foot - 36, 54); }
   drawSpooks(0); drawParticles(0);
   for (const p of pops) if (!p.scr) { ctx.globalAlpha = 1 - p.life / 60; txt(p.text, p.x, p.y, p.size, p.color, 'center', true); } ctx.globalAlpha = 1;

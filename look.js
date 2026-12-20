@@ -40,7 +40,7 @@ function uiTap(pt) {
 function springBtn(b) { sprung = { pt: { x: b.x + b.w / 2, y: b.y + b.h / 2 }, f: frames }; }
 function anyButtonAt(pt) {
   if (boxS) return false;
-  const on = state === 'title' ? (missionsOpen ? ['mgo'] : ['play', 'skin', 'sprev', 'snext', 'gprev', 'gnext', 'dprev', 'dnext', 'lang', 'snd', 'mus', 'xmas', 'style', 'how', 'daily', 'box', 'board', 'card']) : state === 'over' ? ['again', 'change', 'share', 'rank'] : paused ? ['resume', 'pshare', 'psnd', 'pmus', 'pvib', 'quit'] : ['pause', 'cam'];
+  const on = state === 'title' ? (missionsOpen ? ['mgo'] : ['play', 'gprev', 'gnext', 'dprev', 'dnext', 'me', 'keys', 'set', 'spin', 'boost', 'goal', 'how', 'shop', 'daily', 'board', 'box', 'card']) : state === 'over' ? ['again', 'change', 'share', 'rank', 'omis', 'ogoal'] : askHome ? ['stay', 'leave'] : paused ? ['resume', 'pshare', 'psnd', 'pmus', 'pvib', 'phow', 'quit'] : ['home', 'pause'];
   return on.some(k => B[k] && inRect(pt, B[k])) || !!howS;
 }
 /** How far a button is pushed in: 1 while held, then a springy overshoot below 0 on release. */
@@ -300,7 +300,7 @@ function drawHUD() {
   const ux = 28 + textW(big, bs) * (1 + scorePop * 0.16); fitTxt(unit, ux, top + 27, 12, 164 - ux, 'rgba(255,255,255,.8)', 'left', false, 600); fitTxt(line, 22, top + 47, 13, 142, '#ffd166', 'left', false, 600);
   drawHearts();
   txt(`🔑 ${keysTotal}`, W - 24, top + 46, 14, '#6cf08a', 'right', false, 700);
-  glassBtn(B.pause, '❚❚', { size: 15 }); glassBtn(B.cam, '📸', { size: 17 });
+  glassBtn(B.home, '🏠', { size: 20 }); glassBtn(B.pause, '❚❚', { size: 15 });
   drawRival(safeTop + 57); if (mode !== 'hunt') drawGoals(top + 68);
   let py = top + (mode === 'hunt' ? 82 : 102);
   if (mode === 'hunt') { if (hz.boss && !hz.boss.dead) drawBossBar(py, hz.boss); else if (!hz.party && !hz.boss) drawWish(py); drawHuntFly(py); py += 88; }
@@ -385,49 +385,38 @@ function drawStage(x, y, r) {
   const g = ctx.createRadialGradient(x, y - ry * 0.3, 4, x, y, r); g.addColorStop(0, '#ff6a7a'); g.addColorStop(0.6, RED_A); g.addColorStop(1, RED); ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(x, y, r, ry, 0, 0, 7); ctx.fill();
   ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(x, y, r * 0.9, ry * 0.9, 0, 0, 7); ctx.stroke();
 }
-function drawLogo(y) {
-  const s = 'KWREDi', size = 58; ctx.font = `${fw(700)} ${size}px ${FONT}`; const ws = [...s].map(ch => ctx.measureText(ch).width), tw = ws.reduce((a, b) => a + b, 0); let x = W / 2 - tw / 2 + para.x * 8;
+function drawLogo(y, z = 1) {
+  const s = 'KWREDi', size = 58 * z; ctx.font = `${fw(700)} ${size}px ${FONT}`; const ws = [...s].map(ch => ctx.measureText(ch).width), tw = ws.reduce((a, b) => a + b, 0); let x = W / 2 - tw / 2 + para.x * 8;
   [...s].forEach((ch, i) => { const b = Math.sin(frames * 0.06 - i * 0.55) * 4, hop = Math.max(0, Math.sin(frames * 0.02 - i * 0.12)) > 0.985 ? -3 : 0; ctx.save(); ctx.translate(x + ws[i] / 2, y + b + hop); ctx.rotate(Math.sin(frames * 0.05 - i * 0.5) * 0.035); for (let k = 9; k >= 1; k--) txt(ch, para.x * k * 0.35, k, size, k > 7 ? 'rgba(0,0,0,.3)' : k > 4 ? '#4a000a' : RED_D, 'center', false, 700, true); const g = ctx.createLinearGradient(0, -size / 2, 0, size / 2); g.addColorStop(0, '#fff'); g.addColorStop(0.6, '#fff'); g.addColorStop(1, '#ffd9dd'); txt(ch, 0, 0, size, g, 'center', false, 700); ctx.restore(); x += ws[i]; });
 }
-function drawLevelPill() {
-  const b = B.box, P = player(), k = P.xp / xpNeed(P.lv), bx = P.boxes > 0;
-  glassBtn(b, '', { r: 19 }); const dy = Math.max(0, pressK(b)) * 4;
-  ctx.save(); ctx.translate(0, dy); starBadge(b.x + 20, b.y + 18, 17, 1); txt(String(P.lv), b.x + 20, b.y + 20, 14, '#7a4b00', 'center', false, 700);
-  const x = b.x + 42, w = b.w - 52 - (bx ? 34 : 0); txt(L('LEVEL', 'مستوى') + ' ' + P.lv, x, b.y + 12, 11, '#fff', 'left', false, 700); ctx.fillStyle = 'rgba(0,0,0,.45)'; roundRect(x, b.y + 21, w, 9, 4.5); ctx.fill(); ctx.fillStyle = '#ffc83d'; roundRect(x, b.y + 21, Math.max(6, w * k), 9, 4.5); ctx.fill();
-  if (bx) { const j = frames % 90 < 24 ? Math.sin(frames * 1.1) * 0.22 : 0; ctx.save(); ctx.translate(b.x + b.w - 22, b.y + 18); ctx.rotate(j); ico('gift', 0, 0, 30); ctx.restore(); ctx.fillStyle = RED_A; ctx.beginPath(); ctx.arc(b.x + b.w - 8, b.y + 4, 9, 0, 7); ctx.fill(); txt(String(P.boxes), b.x + b.w - 8, b.y + 5, 12, '#fff', 'center', false, 700); }
-  ctx.restore();
-}
 function drawTitle() {
-  ctx.save(); ctx.translate(W / 2 + para.x * 10, H / 2 + para.y * 6); ctx.scale(1.07, 1.07); ctx.translate(-W / 2, -H / 2); drawBackdrop(-(H - safeBottom - 30), 0); ctx.restore();
+  ctx.save(); ctx.translate(W / 2 + para.x * 10, H / 2 + para.y * 6); ctx.scale(1.07, 1.07); ctx.translate(-W / 2, -H / 2); drawBackdrop(-(B.rb - 16 * B.rs), 0); ctx.restore();
   const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, 'rgba(23,23,25,.72)'); g.addColorStop(0.42, 'rgba(23,23,25,.1)'); g.addColorStop(1, 'rgba(23,23,25,.66)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
   // KWREDi on his stage, with keys and coins orbiting him
   const r = redi, rs = B.rs, rb = B.rb, fl = Math.abs(Math.sin(frames * 0.05)) * 7, wig = r.wiggle > 0 ? Math.sin(r.wiggle * 0.8) * 0.15 * (r.wiggle / 40) : 0, cx = W / 2 + para.x * 14;
   ctx.save(); ctx.globalAlpha = 0.16; ctx.translate(cx, rb - 90 * rs); ctx.rotate(frames * 0.004); ctx.fillStyle = '#fff'; for (let i = 0; i < 12; i++) { ctx.rotate(Math.PI / 6); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-17 * rs, -250 * rs); ctx.lineTo(17 * rs, -250 * rs); ctx.fill(); } ctx.restore();
+  const yd = decorOn('yard'); for (const m of [-1, 1]) if (yd) drawYard(yd, cx + m * (112 * rs + 34), rb + 14, 0.86 * Math.max(0.8, rs), -m); else tree(cx + m * (112 * rs + 40), rb + 8);
   drawStage(cx, rb + 2, 112 * rs);
   const orbit = front => { for (let i = 0; i < 6; i++) { const a = frames * 0.02 + i * Math.PI / 3, z = Math.sin(a); if ((z > 0) !== front) continue; const x = cx + Math.cos(a) * 132 * rs, y = rb - 78 * rs + z * 30 * rs + Math.sin(frames * 0.06 + i) * 5, s = 0.75 + (z + 1) * 0.22; ctx.globalAlpha = front ? 1 : 0.75; if (i % 2) drawCoin(x, y, 11 * s, frames * 0.06 + i); else { ctx.save(); ctx.translate(x, y); ctx.rotate(Math.sin(frames * 0.05 + i) * 0.4); ico(i === 2 ? 'heart' : 'key', 0, 0, 25 * s); ctx.restore(); } } ctx.globalAlpha = 1; };
-  orbit(false);
-  drawRedi(cx, rb - 2 - fl, rs, { mood: r.mood, squash: r.squash + (fl < 1 ? 0.04 : 0), tilt: wig, yaw: spin + r.lookX * 0.5 + Math.sin(frames * 0.02) * 0.14, lookX: r.lookX, lookY: r.lookY, blink: r.blink > 0, talk: r.talk, sleep: r.sleep, skin: SKINS[skinView].k });
+  orbit(false); drawTrail();
+  drawRedi(cx, rb - 2 - fl, rs, { mood: r.mood, squash: r.squash + (fl < 1 ? 0.04 : 0), tilt: wig, yaw: spin + r.lookX * 0.5 + Math.sin(frames * 0.02) * 0.14, lookX: r.lookX, lookY: r.lookY, blink: r.blink > 0, talk: r.talk, sleep: r.sleep, skin: SKINS[skinIdx].k });
+  if (myWeapon()) drawWeapon(myWeapon().k, cx + 80 * rs, rb - 50 * rs - fl, 0.5 * rs);
+  if (wear().friend) drawFriend(wear().friend, cx - 96 * rs, rb + 20 * rs, 0.95 * rs, 1);
   orbit(true);
   if (r.sleep) { for (let i = 0; i < 3; i++) { const t = (frames * 0.01 + i / 3) % 1; ctx.globalAlpha = 1 - t; txt('z', W / 2 + 70 * rs + t * 30, rb - 160 * rs - t * 50, 16 + i * 6, '#fff', 'center', true); } ctx.globalAlpha = 1; }
   drawParticles(0); pixelPass(3);
-  // top bar
-  const kw = Math.max(86, textW(String(keysTotal), 18) + 58); body3d({ x: 14, y: safeTop + 14, w: kw, h: 40 }, 20, '#fff', '#e3e6f0', '#a2a7c0', 5, () => { ctx.fillStyle = '#2fb36b'; ctx.beginPath(); ctx.arc(34, safeTop + 34, 14, 0, 7); ctx.fill(); txt('🔑', 34, safeTop + 35, 14, '#fff'); txt(String(keysTotal), 55, safeTop + 35, 18, CHAR, 'left', false, 700); }, { gloss: 0.7 });
-  iconBtn(B.how, '?'); iconBtn(B.lang, lang === 'en' ? 'ع' : 'EN'); iconBtn(B.snd, 'snd', soundOn); iconBtn(B.mus, 'mus', musicOn && soundOn); iconBtn(B.xmas, '🎄', xmas); iconBtn(B.style, STYLE === 'pixel' ? 'PX' : STYLE === '3d' ? '3D' : 'HD', true);
-  const md = missionsDone(); glassBtn(B.daily, `📅 ${md}/3  🔥 ${streakNow()}`, { size: 14, active: md === 3 }); if (md < 3) { ctx.fillStyle = RED_A; ctx.beginPath(); ctx.arc(B.daily.x + B.daily.w - 6, B.daily.y + 4, 5 + Math.sin(frames * 0.15), 0, 7); ctx.fill(); }
-  drawLevelPill(); glassBtn(B.board, `🏆 ${myName() ? isoName(myName()) : L('Leaderboard', 'الأبطال')}`, { size: 15, color: '#ffd166' });
-  const ty = safeTop + 146; drawLogo(ty);
-  const sub = xmas ? L('🎄 CHRISTMAS GAMES', '🎄 ألعاب الكريسماس') : L('REAL ESTATE GAMES', 'ألعاب العقارات'), sw = textW(sub, 15, 600) + 34; ctx.fillStyle = RED_D; roundRect(W / 2 - sw / 2, ty + 40, sw, 30, 15); ctx.fill(); ctx.fillStyle = RED; roundRect(W / 2 - sw / 2, ty + 36, sw, 30, 15); ctx.fill(); txt(sub, W / 2, ty + 52, 15, '#fff', 'center', false, 600);
-  if (dailyBonus && frames < 600) { ctx.globalAlpha = Math.min(1, (600 - frames) / 60); ctx.fillStyle = '#6cf08a'; roundRect(W / 2 - 115, ty + 76, 230, 28, 14); ctx.fill(); txt(L(`🎁 Daily bonus +${dailyBonus} keys!`, `🎁 هدية النهارده +${dailyBonus} مفتاح!`), W / 2, ty + 90, 14, CHAR, 'center', false, 600); ctx.globalAlpha = 1; }
-  drawCarousel();
+  // top bar, sides and tiles are in menu.js
+  if (!B.small) drawGarland(decorOn('lights'), -6, W + 6, B.me.y + B.me.h + 14, 3, 14, 1);
+  drawLogo(B.logo.y, B.logo.s); drawPlayerCard(); drawKeysPill();
+  if (!B.small) { const sub = xmas ? L('🎄 CHRISTMAS GAMES', '🎄 ألعاب الكريسماس') : L('REAL ESTATE GAMES', 'ألعاب العقارات'), sw = textW(sub, 14, 600) + 30, y = B.logo.y + 34; ctx.fillStyle = RED_D; roundRect(W / 2 - sw / 2, y + 4, sw, 27, 14); ctx.fill(); ctx.fillStyle = RED; roundRect(W / 2 - sw / 2, y, sw, 27, 14); ctx.fill(); txt(sub, W / 2, y + 14.5, 14, '#fff', 'center', false, 600); }
+  drawSides(); drawCarousel();
   // second row: district, start level, or how to control this game
-  const sb = B.sub, unl = mode !== 'tower' || isUnlocked(D), pick = CHECK[mode] && checkpoints(mode).length > 1;
+  const sb = B.sub, unl = mode !== 'tower' || isUnlocked(D), pick = CHECK[mode] && checkpoints(mode).length > 1, sh = sb.h;
   if (mode === 'tower' || pick) { glassBtn(sb, mode === 'tower' ? `${unl ? '📍' : '🔒'} ${L(D.en, D.ar)}${unl ? '' : ` · ${D.unlock}`}` : L(`🏁 Start at level ${startLevelOf(mode)}`, `🏁 ابدأ من مرحلة ${startLevelOf(mode)}`), { size: 16 }); glassBtn(B.dprev, '‹', { size: 24 }); glassBtn(B.dnext, '›', { size: 24 }); }
-  else { const ht = mode === 'compound' ? T(L('← → steer · Space drops', '← → توجيه · Space إنزال'), L('Swipe ↔ to steer · tap to drop', 'اسحب ↔ للتوجيه · دوس للإنزال')) : mode === 'hunt' ? T(L('Move the mouse, or hold ← →', 'حرّك الماوس، أو دوس ← →'), L('Drag left and right. That is all!', 'اسحب يمين وشمال. بس كده!')) : mode === 'maze' ? T(L('Arrows run · Space dash · auto-fire', 'الأسهم للجري · Space اندفاع'), L('Swipe to run · tap to dash', 'اسحب للجري · دوس للاندفاع')) : T(L('Arrow keys → the right room', 'الأسهم → الأوضة الصح'), L('Swipe each item to its room', 'اسحب كل حاجة لأوضتها')), hw = Math.min(W - 40, textW(ht, 15, 600) + 30); ctx.fillStyle = 'rgba(20,20,32,.55)'; roundRect(W / 2 - hw / 2, sb.y + 4, hw, 34, 17); ctx.fill(); fitTxt(ht, W / 2, sb.y + 21, 15, hw - 20, '#fff', 'center', false, 600); }
+  else { const ht = mode === 'compound' ? T(L('← → steer · Space drops', '← → توجيه · Space إنزال'), L('Swipe ↔ to steer · tap to drop', 'اسحب ↔ للتوجيه · دوس للإنزال')) : mode === 'hunt' ? T(L('Move the mouse, or hold ← →', 'حرّك الماوس، أو دوس ← →'), L('Drag left and right. That is all!', 'اسحب يمين وشمال. بس كده!')) : mode === 'maze' ? T(L('Arrows run · Space dash · auto-fire', 'الأسهم للجري · Space اندفاع'), L('Swipe to run · tap to dash', 'اسحب للجري · دوس للاندفاع')) : T(L('Arrow keys → the right room', 'الأسهم → الأوضة الصح'), L('Swipe each item to its room', 'اسحب كل حاجة لأوضتها')), hw = Math.min(W - 40, textW(ht, 15, 600) + 30); ctx.fillStyle = 'rgba(20,20,32,.6)'; roundRect(W / 2 - hw / 2, sb.y + sh / 2 - 17, hw, 34, 17); ctx.fill(); fitTxt(ht, W / 2, sb.y + sh / 2, 15, hw - 20, '#fff', 'center', false, 600); }
   bigBtn(B.play, unl ? L('PLAY', 'يلا نلعب') + '  ▶' : '🔒', RED_A, RED, { pulse: unl, alpha: unl ? 1 : 0.6, size: 31, depth: 12 });
-  const s = SKINS[skinView], own = owned.has(s.k), eq = skinView === skinIdx;
-  glassBtn(B.skin, own ? `👕 ${L(s.en, s.ar)}${eq ? '  ✓' : ''}` : s.streak ? `⭐ ${L(s.en, s.ar)} · 🔥 7` : `👕 ${L(s.en, s.ar)} · 🔑 ${s.cost}`, { size: 16, active: eq, color: own ? null : (keysTotal >= s.cost ? '#6cf08a' : 'rgba(255,255,255,.7)') });
-  glassBtn(B.sprev, '‹', { size: 26 }); glassBtn(B.snext, '›', { size: 26 });
-  fitTxt(T(L('← → game · Space play · H how · D missions · R leaderboard', '← → اللعبة · Space العب · H الشرح · D المهام · R الأبطال'), L('Swipe the cards to pick a game · spin KWREDi!', 'اسحب الكروت واختار لعبة · لف ريدي!')), W / 2, H - safeBottom - 20, 13, W - 30, 'rgba(255,255,255,.85)', 'center', false, 500);
+  drawDock();
+  if (!TOUCH) fitTxt(L('← → game · Space play · K shop · W spin · D missions · R leaders', '← → اللعبة · Space العب · K المحل · W اللفة · D المهام · R الأبطال'), W / 2, H - safeBottom - 13, 13, W - 30, 'rgba(255,255,255,.85)', 'center', false, 500);
   if (bubble) drawBubble(W / 2 - 70 * rs + 36, rb - 120 * rs, 'left');
 }
 
@@ -439,7 +428,7 @@ function drawOver() {
   ctx.save(); ctx.translate(W / 2, p.y + p.h / 2 + (1 - e) * 220); ctx.scale(0.8 + 0.2 * e, 0.8 + 0.2 * e); ctx.translate(-W / 2, -(p.y + p.h / 2)); ctx.globalAlpha = Math.min(1, k * 1.5);
   ctx.fillStyle = 'rgba(0,0,0,.35)'; roundRect(p.x + 4, p.y + 20, p.w, p.h, 34); ctx.fill(); ctx.fillStyle = '#b3b7ca'; roundRect(p.x, p.y + 11, p.w, p.h, 34); ctx.fill(); ctx.fillStyle = '#fff'; roundRect(p.x, p.y, p.w, p.h, 34); ctx.fill();
   drawRedi(W / 2, p.y + 12 - Math.abs(Math.sin(frames * 0.08)) * (newRecord ? 12 : 3), 0.46, { mood: redi.mood, squash: redi.squash, yaw: newRecord ? Math.sin(frames * 0.05) * 0.8 : redi.lookX * 0.4, lookX: redi.lookX * 0.5, lookY: 0.3, blink: redi.blink > 0, talk: redi.talk, skin: SKINS[skinIdx].k });
-  const head = newRecord ? L('🏆 NEW RECORD!', '🏆 رقم قياسي جديد!') : lastDeath ? deathHead() : L('GREAT GAME!', 'جيم حلو!');
+  const me = myName(), head = newRecord ? (me ? L(`🏆 ${isoName(me)}, NEW RECORD!`, `🏆 ${isoName(me)}، رقم قياسي!`) : L('🏆 NEW RECORD!', '🏆 رقم قياسي جديد!')) : lastDeath ? deathHead() : L('GREAT GAME!', 'جيم حلو!');
   fitTxt(head, W / 2, p.y + 40, 26, p.w - 40, newRecord ? '#e8a90c' : RED);
   const ck = Math.min(1, Math.max(0, (overTimer - 18) / 46)), shown = Math.round(sc * (1 - Math.pow(1 - ck, 3))), pp = ck >= 1 ? 1 + Math.max(0, 1 - (overTimer - 64) / 12) * 0.22 : 1;
   ctx.save(); ctx.translate(W / 2, p.y + 92); ctx.scale(pp, pp); for (let i = 6; i >= 1; i--) txt(String(shown), 0, i, 58, i > 4 ? '#e2e4ee' : '#b9bccb', 'center', false, 700); txt(String(shown), 0, 0, 58, CHAR, 'center', false, 700); ctx.restore();
@@ -455,9 +444,9 @@ function drawOver() {
   const K = [`+${keysRun} 🔑`, L('keys', 'مفاتيح')], Bs = [`${best}`, L('best', 'الأفضل')], C = [`×${maxCombo}`, L('best combo', 'أعلى كومبو')];
   const stats = mode === 'maze' ? [[`${mz.level}`, L('level', 'المرحلة')], C, K, Bs] : mode === 'hunt' ? [[`${hz.found}`, L('homes found', 'بيوت')], C, K, Bs] : mode === 'furnish' ? [[`${fz.apt - (fz.done < fz.need ? 1 : 0)}`, L('homes', 'بيوت')], C, K, Bs] : [[`${value.toFixed(1)}M`, L('EGP value', 'جنيه')], C, K, Bs];
   stats.forEach(([v, l], i) => { const w = (p.w - 40) / 4, x = p.x + 20 + i * w + w / 2; fitTxt(v, x, p.y + 246, 17, w - 6, CHAR); fitTxt(l, x, p.y + 266, 12, w - 6, '#80808a', 'center', false, 500); });
-  const md = missionsDone(); ctx.fillStyle = md === 3 ? '#dff7e8' : '#f1f2f7'; roundRect(W / 2 - 125, p.y + 280, 250, 24, 12); ctx.fill(); txt(`📅 ${L('Daily missions', 'مهام النهارده')} ${md}/3   🔥 ${streakNow()}`, W / 2, p.y + 292.5, 13, md === 3 ? '#1d8a4f' : '#555', 'center', false, 600);
+  drawOverRow();
   ctx.restore();
-  if (overTimer > 20) { bigBtn(B.again, L('↻  PLAY AGAIN', '↻  العب تاني'), RED_A, RED, { pulse: true, alpha: overTimer > 40 ? 1 : 0.5 }); glassBtn(B.change, L('Other games', 'ألعاب تانية'), { size: 16, active: true, depth: 7 }); igBtn(B.share, L('📸  Share', '📸  شارك')); drawRankStrip(); }
+  if (overTimer > 20) { bigBtn(B.again, L('↻  PLAY AGAIN', '↻  العب تاني'), RED_A, RED, { pulse: true, alpha: overTimer > 40 ? 1 : 0.5 }); glassBtn(B.change, L('🏠  Home', '🏠  الرئيسية'), { size: 16, active: true, depth: 7 }); igBtn(B.share, L('📸  Share', '📸  شارك')); drawRankStrip(); }
   if (bubble) drawBubble(W / 2 + 50, p.y - 70);
   drawParticles(0, 1);
 }
@@ -479,7 +468,7 @@ function drawBox() {
   ctx.fillStyle = '#ffc83d'; for (const d of [-1, 1]) { ctx.beginPath(); ctx.ellipse(d * 24 + 8, -54, 25, 14, d * 0.5, 0, 7); ctx.fill(); } ctx.fillStyle = '#e0a020'; ctx.beginPath(); ctx.arc(8, -50, 9, 0, 7); ctx.fill(); ctx.restore(); ctx.restore();
   if (b.prize && b.open > 10) {
     const q = b.prize, e = 1 - Math.pow(1 - Math.min(1, (b.open - 10) / 26), 3), y = cy + 10 - e * 120;
-    ctx.save(); ctx.translate(W / 2, y); ctx.scale(e, e); if (q.k === 'pw') drawOrb(q.p, 0, 0, 52); else if (q.k === 'skin') drawRedi(0, 70, 0.72, { mood: 'party', skin: q.skin, xmas: false, yaw: Math.sin(frames * 0.05) * 0.7 }); else { ctx.rotate(Math.sin(frames * 0.07) * 0.2); ico('key', 0, 0, 112); } ctx.restore();
+    ctx.save(); ctx.translate(W / 2, y); ctx.scale(e, e); if (q.k === 'pw') drawOrb(q.p, 0, 0, 52); else if (q.k === 'good') { const g = good(q.id); if (g.t === 'look') drawRedi(0, 70, 0.72, { mood: 'party', skin: g.k, xmas: false, yaw: Math.sin(frames * 0.05) * 0.7 }); else { if (nightly(g)) { ctx.fillStyle = '#1b2559'; roundRect(-88, -88, 176, 176, 30); ctx.fill(); roundRect(-88, -88, 176, 176, 30); ctx.clip(); } ctx.translate(-88, -88); drawGood(g, 176, 176); } } else { ctx.rotate(Math.sin(frames * 0.07) * 0.2); ico('key', 0, 0, 112); } ctx.restore();
     if (b.open > 30) { ctx.globalAlpha = Math.min(1, (b.open - 30) / 10); txt3d(L(q.en, q.ar), W / 2, cy + 168, 36, '#fff', RED_D, 5); fitTxt(L(q.sub[0], q.sub[1]), W / 2, cy + 206, 18, W - 60, '#ffd166', 'center', true, 600); ctx.globalAlpha = 1; }
     if (b.open > 55) txt(T(L('Space to continue', 'Space للمتابعة'), L('Tap to continue', 'دوس للمتابعة')), W / 2, cy + 250, 15, `rgba(255,255,255,${0.6 + 0.4 * Math.sin(frames * 0.15)})`, 'center', true, 600);
   }

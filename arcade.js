@@ -204,8 +204,10 @@ function lootGet(k, p, x, y) {
 }
 function weaponUp() {
   FX.crate(); gEvent('crate'); setMood('party', 60);
-  if (weapon && wLvl < 3 && Math.random() < 0.6) wLvl++;
-  else { const o = WEAPONS.filter(w => w !== weapon); weapon = o[Math.floor(Math.random() * o.length)]; }
+  const mine = weapon && weapon === myWeapon();   // the weapon chosen in the shop stays and only gets stronger
+  if (mine && wLvl === 3) { addKeys(10); keysRun += 10; FX.coins(5); callout('+10 🔑', '#6cf08a', 40, L(weapon.en + ' is at its best', weapon.ar + ' في أقوى حالاته')); return; }
+  if (weapon && wLvl < 3 && (mine || Math.random() < 0.6)) wLvl++;
+  else { const o = weaponPool().filter(w => w !== weapon); weapon = o[Math.floor(Math.random() * o.length)]; }
   callout(`${L(weapon.en, weapon.ar)}`, weapon.color, 36, L(`Level ${wLvl}${wLvl === 3 ? ' MAX' : ''}  ·  ${weapon.d[0]}`, `مستوى ${wLvl}  ·  ${weapon.d[1]}`));
 }
 /** Weapon stats at the current weapon level. */
@@ -267,7 +269,7 @@ function updateArcade() {
   if (comboShown !== combo) { if (combo === 0 && comboShown >= 3) FX.comboLost(); comboShown = combo; }
   if (clearS) { const i = [26, 46, 66].indexOf(++clearS.t); clearS.stars = clearS.list.filter(g => g.done).length; if (i >= 0 && i < clearS.stars) { FX.star(i); punch = 0.03; } if (clearS.t > 178) clearS = null; }
   if (death || drawerS) return;
-  if (boostNow) { const k = boostNow; boostNow = null; powerUp(k); }
+  if (boostNow) { const k = boostNow; boostNow = null; powerUp(k); } else if (boostQ.length && frames % 40 === 0 && pwRoom()) powerUp(boostQ.shift());
   for (const k in pw) if (pw[k] > 0) { pw[k]--; if (pw[k] > 0 && pw[k] <= 120 && pw[k] % 40 === 0) FX.tick(0); }
   if (mode === 'maze' && combo > 0 && !mz.won && --comboT <= 0) combo = 0;
   if (hearts === 1 && frames % 66 === 0) FX.heartbeat();
@@ -311,11 +313,12 @@ function openBox() {
   boxS = { hp: 3, t: 0, shake: 0, open: 0, prize: null }; FX.whoosh(); say('r_box', true);
 }
 function rollPrize() {
-  const skins = SKINS.filter(s => !s.streak && !owned.has(s.k) && s.cost <= 250), r = Math.random();
-  if (skins.length && r < 0.14) { const s = skins[Math.floor(Math.random() * skins.length)]; owned.add(s.k); store.set('kst-owned', [...owned].join(',')); return { k: 'skin', skin: s.k, en: s.en, ar: s.ar, sub: ['New look unlocked!', 'لوك جديد اتفتح!'] }; }
-  if (r < 0.46) { const p = randPower(); store.set('kst-boost', p); return { k: 'pw', p, en: PWR[p].en, ar: PWR[p].ar, sub: ['Starts your next game!', 'هيبدأ معاك الجيم الجاي!'] }; }
+  const left = forSale().filter(g => !isMine(g) && g.cost <= 250), r = Math.random();
+  if (left.length && r < 0.2) { const g = left[Math.floor(Math.random() * left.length)]; owned.add(g.id); saveOwned(); useGood(g, g.x ? 'x' : 'n', true); collectCheck(); return { k: 'good', id: g.id, en: g.it.en, ar: g.it.ar, sub: ['New in your collection!', 'جديد في مجموعتك!'] }; }
+  if (r < 0.34) { const b = BOOSTS[Math.floor(Math.random() * BOOSTS.length)]; addBoost(b.k); return { k: 'good', id: 'b:' + b.k, en: b.en, ar: b.ar, sub: ['Ready for your next game', 'جاهز للجيم الجاي'] }; }
+  if (r < 0.5) { const p = randPower(); store.set('kst-boost', p); return { k: 'pw', p, en: PWR[p].en, ar: PWR[p].ar, sub: ['Starts your next game!', 'هيبدأ معاك الجيم الجاي!'] }; }
   const n = Math.random() < 0.12 ? 150 : 30 + Math.floor(Math.random() * 9) * 5; addKeys(n, true);
-  return { k: 'keys', n, en: `+${n} 🔑`, ar: `+${n} 🔑`, sub: n === 150 ? ['JACKPOT!', 'جاكبوت!'] : ['Spend them on new looks', 'اشتري بيهم لوك جديد'] };
+  return { k: 'keys', n, en: `+${n} 🔑`, ar: `+${n} 🔑`, sub: n === 150 ? ['JACKPOT!', 'جاكبوت!'] : ['Spend them in the shop', 'اصرفهم في المحل'] };
 }
 function boxTap() {
   const b = boxS;

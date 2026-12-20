@@ -279,6 +279,7 @@ function drawFurnish() {
   // the house: thick walls with a lighter top edge
   const R = B.room, ox = 5, oy = R.up.y - 7, ow = W - 10, oh = R.down.y + R.down.h + 7 - oy;
   ctx.fillStyle = 'rgba(0,0,0,.3)'; roundRect(ox + 2, oy + 8, ow, oh, 16); ctx.fill(); ctx.fillStyle = '#5b3b2c'; roundRect(ox, oy + 4, ow, oh, 16); ctx.fill(); ctx.fillStyle = '#8a5d46'; roundRect(ox, oy, ow, oh, 16); ctx.fill();
+  drawGarland(decorOn('lights'), ox + 8, ox + ow - 8, oy - 1, 5, 7, 0.85);
   const h = B.hub, hx = h.x + h.w / 2, hide = fz.twist === 'dark' && !fz.rush && fz.age > 190 && frames % 300 > 10;
   const hg = ctx.createRadialGradient(hx, h.y + h.h * 0.4, 10, hx, h.y + h.h * 0.5, h.h * 0.7); hg.addColorStop(0, xmas ? '#3d5190' : '#fff6e2'); hg.addColorStop(1, xmas ? '#22305c' : '#e8c99a'); ctx.fillStyle = hg; roundRect(h.x, h.y, h.w, h.h, 10); ctx.fill();
   ctx.fillStyle = 'rgba(180,1,1,.2)'; ctx.beginPath(); ctx.ellipse(hx, h.y + h.h - 24, h.w * 0.4, 18, 0, 0, 7); ctx.fill();
@@ -287,6 +288,7 @@ function drawFurnish() {
     const p = 0.5 + 0.5 * Math.sin(frames * 0.12), ax = d === 'left' ? h.x + 12 - p * 3 : d === 'right' ? h.x + h.w - 12 + p * 3 : hx, ay = d === 'up' ? h.y + 10 - p * 3 : d === 'down' ? h.y + h.h - 9 + p * 3 : h.y + h.h / 2; ctx.globalAlpha = 0.45 + p * 0.45; txt(ARROW[d], ax, ay, 16, xmas ? '#ffd166' : RED, 'center', false, 900); ctx.globalAlpha = 1;
   }
   const rs = Math.min(0.42, h.w / 360, h.h / 620);
+  drawTrail(); drawBuddy();
   if (!death) { ctx.globalAlpha = hurtBlink(); drawRedi(hx, h.y + h.h - 22, rs, { mood: redi.mood, squash: redi.squash, lookX: redi.lookX, lookY: redi.lookY, yaw: redi.lookX * 0.5, blink: redi.blink > 0, talk: redi.talk, skin: SKINS[skinIdx].k }); ctx.globalAlpha = 1; drawAura(hx, h.y + h.h - 22 - 78 * rs, 100 * rs); }
   if (fz.pin) { const p = fz.pin, e = Math.min(1, p.t / 14); drawPinata(hx, h.y + 64 - (1 - e) * 160, Math.min(1.25, h.w / 130), p.hit, p.t, p.hp / p.max); ctx.fillStyle = 'rgba(0,0,0,.25)'; roundRect(hx - 48, h.y + 122, 96, 10, 5); ctx.fill(); ctx.fillStyle = '#ff3d7f'; roundRect(hx - 48, h.y + 122, Math.max(4, 96 * p.hp / p.max), 10, 5); ctx.fill(); const q = DIRS[Math.floor(frames / 9) % 4]; txt(T(ARROW[q], '👆'), hx + (q === 'left' ? -56 : q === 'right' ? 56 : 0), h.y + 150 + (q === 'up' ? -8 : 8), 26, RED, 'center', true); }
   else if (!death && !fz.newApt) drawHubItem(hx, h);

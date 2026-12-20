@@ -44,6 +44,7 @@ function loseHeart(type, why, later) {
   heartFly = heartFly.filter(f => f.slot < hearts); heartLost.push({ slot: hearts, t: 0 });
   FX.heartLost(); shake = Math.max(shake, 12); punch = 0.05; redi.squash = 0.4; setMood('scared', 70);
   addPop(px, py, `${why ? why + ' ' : ''}${L('-1', '-١')} ❤️`, '#ff5a6e', 28, true);
+  if (hearts === 0 && saverUse()) return true;   // a Second Chance from the shop
   if (hearts === 0) { if (!later) killRedi(type, p.x, p.foot); }
   else if (hearts === 1) callout(L('LAST HEART!', 'آخر قلب!'), '#ff3045', 44, L('Careful now!', 'خلي بالك!'));
   return true;
