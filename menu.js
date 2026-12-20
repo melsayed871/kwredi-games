@@ -56,10 +56,11 @@ function sheetOpen(v, s) {
     const k = document.createElement('canvas'); k.width = k.height = 64; paintOn(k, () => ico('key', 32, 32, 50)); el.style.setProperty('--key', `url(${k.toDataURL()})`);
     el.addEventListener('click', sheetClick); el.addEventListener('submit', e => { e.preventDefault(); const f = VIEWS[SHEET.v].submit; if (f) f(); });
     el.addEventListener('input', e => { const f = VIEWS[SHEET.v].input; if (f) f(e.target); });
-    el.addEventListener('focusin', e => el.classList.toggle('kbd', TOUCH && e.target.tagName === 'INPUT')); el.addEventListener('focusout', () => setTimeout(() => { if (document.activeElement && document.activeElement.tagName !== 'INPUT') el.classList.remove('kbd'); }, 60));
+    // Make room for the phone's keyboard. The window then stays where it is until it closes: if it moved back while a finger is on a button, the tap would miss it.
+    el.addEventListener('focusin', e => { if (TOUCH && e.target.tagName === 'INPUT') setTimeout(() => { if (SHEET.open && document.activeElement === e.target) el.classList.add('kbd'); }, 150); });
   }
   if (SHEET.open && SHEET.v !== v && VIEWS[SHEET.v].closing) VIEWS[SHEET.v].closing();
-  if (s) SHEET.s = s;
+  if (s) SHEET.s = s; SHEET.el.classList.remove('kbd');
   SHEET.open = true; SHEET.v = v; SHEET.note = ''; SHEET.party = 0; SHEET.busy = false; hold = null; swipe0 = null; FX.whoosh(); sheetDraw({ fresh: true });
   const f = SHEET.el.querySelector(TOUCH ? '.kx' : 'input,.kx,button'); if (f) f.focus({ preventScroll: true }); else if (document.activeElement) document.activeElement.blur();
 }
