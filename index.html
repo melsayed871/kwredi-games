@@ -83,7 +83,7 @@ function fitScreen() {
     safeTop = Math.round(parseFloat(probe.paddingTop) * k);
     safeBottom = Math.round(parseFloat(probe.paddingBottom) * k);
   } else H = 820;
-  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR); SHEET.seen = false;   // a new size empties the picture: draw it again at once
   if (!TOUCH) cv.style.aspectRatio = `${W} / ${H}`;
 }
 function refit() { fitScreen(); layoutButtons(); }
@@ -180,8 +180,8 @@ function loop(now) {
   acc += Math.min(now - last, 250); last = now;
   while (acc >= 1000 / 60) { update(); acc -= 1000 / 60; }
   sheetFrame(); backTick();
-  if (SHEET.open && SHEET.seen && frames % 4) return;   // the game behind an open window only needs a few pictures a second
-  SHEET.seen = SHEET.open; ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  if (SHEET.open && SHEET.seen && now - SHEET.at < 60) return;   // the game behind an open window only needs a few pictures a second (by the clock: counting steps can miss every time on a phone that saves power)
+  SHEET.seen = SHEET.open; SHEET.at = now; ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   draw();
 }
 function roundRect(x, y, w, h, r) { ctx.beginPath(); if (STYLE === 'pixel') r = Array.isArray(r) ? r.map(v => Math.min(v, 3)) : Math.min(r || 0, 3); if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); }
