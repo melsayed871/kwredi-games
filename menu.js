@@ -169,7 +169,7 @@ function menuHello() {
 VIEWS.set = {
   cls: 'set', title: () => L('Settings', 'الإعدادات'),
   html() {
-    const tg = (k, i, t, on) => `<button class="sr" role="switch" aria-checked="${on}" data-do="${k}"><i>${i}</i><span>${t}</span><b class="tg"></b></button>`, home = 'https://melsayed871.github.io/kwredi-games/';
+    const tg = (k, i, t, on) => `<button class="sr" role="switch" aria-checked="${on}" data-do="${k}"><i>${i}</i><span>${t}</span><b class="tg"></b></button>`, home = location.protocol.startsWith('http') ? './' : 'https://melsayed871.github.io/kwredi-games/';
     return `<div class="st kbody"><button class="sr" data-do="name"><i>😎</i><span>${myName() ? `<bdi>${esc(myName())}</bdi>` : L('Add your name', 'اكتب اسمك')}</span><b>${myName() ? L('Change', 'غيّر') : '＋'}</b></button>
     ${tg('snd', '🔊', L('Sound', 'الصوت'), soundOn)}${tg('mus', '🎵', L('Music', 'الموسيقى'), musicOn)}${TOUCH ? tg('vib', '📳', L('Buzz', 'الاهتزاز'), hapticOn) : ''}${tg('xmas', '🎄', L('Christmas mode', 'وضع الكريسماس'), xmas)}
     <div class="sr"><i>🎨</i><span>${L('Look', 'الشكل')}</span><div class="sg">${[['classic', L('Classic', 'عادي')], ['pixel', L('Pixel', 'بكسل')], ['3d', '3D']].map(([k, t]) => `<button data-set="${k}" aria-pressed="${STYLE === k}">${t}</button>`).join('')}</div></div>
@@ -211,11 +211,11 @@ function drawAskHome() {
 // While something is open, one extra history step makes Back close it instead of leaving the page.
 let backOn = false;
 const backOk = (() => { try { return window.top === window && location.protocol.startsWith('http'); } catch (e) { return false; } })();
-const somethingOpen = () => state !== 'title' || SHEET.open || BOARD.open || missionsOpen || !!howS || !!boxS;
+const somethingOpen = () => RediCamera.active || state !== 'title' || SHEET.open || BOARD.open || missionsOpen || !!howS || !!boxS;
 function backTick() { if (backOk && !backOn && somethingOpen() && !(SHEET.open && VIEWS[SHEET.v].must && VIEWS[SHEET.v].must())) try { history.pushState({ kst: 1 }, ''); backOn = true; } catch (e) {} }
 addEventListener('popstate', () => {
   if (!backOn) return; backOn = false;
-  if (SHEET.open) sheetClose(); else if (BOARD.open) boardClose(); else if (howS) closeHow(); else if (boxS) { if (boxS.open > 55) boxS = null; } else if (missionsOpen) missionsOpen = false;
+  if (RediCamera.active) RediCamera.close(); else if (SHEET.open) sheetClose(); else if (BOARD.open) boardClose(); else if (howS) closeHow(); else if (boxS) { if (boxS.open > 55) boxS = null; } else if (missionsOpen) missionsOpen = false;
   else if (state === 'play') { if (askHome) { FX.release(); goHome(); } else homeTap(); } else if (state === 'over') { FX.release(); state = 'title'; }
   else toast(L('Press Back again to leave', 'ارجع تاني عشان تخرج'), '👋');
 });
@@ -240,6 +240,7 @@ function drawDock() {
   const md = missionsDone(), P = player(), tile = (b, c1, c2, e, label, face, bd, bc) => { body3d(b, 20, c1, c2, e, 8, cx => { face(cx, b.y + 27); fitTxt(label, cx, b.y + b.h - 13, 14, b.w - 10, '#fff', 'center', false, 700); }, { gloss: 0.28 }); if (bd) badge(b.x + b.w - 14, b.y + 3, bd, bc); };
   tile(B.shop, '#ff4a5e', '#b40101', '#6a000c', L('Shop', 'المحل'), (x, y) => bagIcon(x, y, 36), shopHot() ? L('NEW', 'جديد') : '', '#12713a');
   tile(B.daily, '#ff9d3d', '#c9530f', '#7a2f00', L('Missions', 'المهام'), (x, y) => { ico('calendar', x - 12, y, 32); fitTxt(`${md}/3`, x + 20, y + 1, 18, 34, '#fff', 'center', true); }, md < 3 ? '!' : '✓', md < 3 ? '#ff3045' : '#12713a');
+  tile(B.camera, '#1fd4bd', '#007368', '#003f3b', L('Camera', 'الكاميرا'), (x, y) => ico('camera', x, y, 39), '');
   tile(B.board, '#4a9bff', '#1d57c9', '#0e2f78', L('Leaders', 'الأبطال'), (x, y) => ico('trophy', x, y, 36), '');
   tile(B.box, '#a07bff', '#5a2fc0', '#2f1470', L('Prizes', 'الهدايا'), (x, y) => { ctx.save(); ctx.translate(x, y); if (P.boxes > 0 && frames % 90 < 26) ctx.rotate(Math.sin(frames * 1.1) * 0.2); ico('gift', 0, 0, 36); ctx.restore(); }, P.boxes > 0 ? String(P.boxes) : '');
 }

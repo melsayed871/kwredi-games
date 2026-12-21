@@ -1,0 +1,98 @@
+#redi-camera {
+  position: fixed; inset: 0; z-index: 50; width: 100%; height: 100%; height: 100dvh;
+  max-width: none; max-height: none; margin: 0; padding: 0; border: 0;
+  background: #101018; color: white; font: 600 16px Fredoka, "Baloo Bhaijaan 2", system-ui, sans-serif;
+  display: flex; flex-direction: column; overflow: hidden; touch-action: none;
+  --gold: #ffda69; --glass: rgba(15,15,26,.78);
+}
+#redi-camera *, #redi-camera { box-sizing: border-box }
+#redi-camera [hidden] { display: none !important }
+#redi-camera button, #redi-camera a {
+  display: inline-flex; align-items: center; justify-content: center;
+  cursor: pointer; min-width: 46px; min-height: 46px; border: 0; border-radius: 28px;
+  background: var(--glass); color: white; font: inherit; text-decoration: none; touch-action: manipulation;
+}
+#redi-camera button:active { transform: scale(.97) }
+#redi-camera :focus-visible { outline: 3px solid var(--gold); outline-offset: -3px }
+#redi-camera [data-cam][aria-pressed=true] { color: #201a13; background: var(--gold) }
+#redi-camera button:disabled { opacity: .35 }
+#redi-camera svg { width: 24px; height: 24px }
+#redi-camera .scene { position: relative; flex: 1; min-height: 0; min-width: 0; overflow: hidden; background: #090911 }
+#redi-camera .feed { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none }
+#redi-camera canvas, #redi-camera .preview > * {
+  display: block; position: absolute; inset: 0; width: 100%; height: 100%; max-width: none;
+  max-height: none; object-fit: contain; aspect-ratio: auto; border-radius: 0; box-shadow: none; touch-action: none;
+}
+#redi-camera .preview img { -webkit-touch-callout: default }
+#redi-camera header {
+  position: absolute; inset: 0 0 auto; padding: calc(10px + env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) 10px max(12px,env(safe-area-inset-left));
+  display: grid; grid-template-columns: 46px minmax(0, 1fr) 46px; align-items: center; justify-items: center; pointer-events: none;
+}
+#redi-camera header button, #redi-camera .tools button { pointer-events: auto; box-shadow: inset 0 0 0 1px #ffffff35 }
+#redi-camera header b, #redi-camera .notice {
+  border-radius: 20px; padding: 7px 14px; font-size: 14px; background: var(--glass); text-align: center;
+}
+#redi-camera header b span { color: var(--gold) }
+#redi-camera[data-state=recording] header b { background: #b40118; font-variant-numeric: tabular-nums }
+#redi-camera .tools {
+  position: absolute; top: 50%; right: max(12px,env(safe-area-inset-right)); transform: translateY(-50%);
+  display: grid; gap: 8px;
+}
+#redi-camera .notice { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); width: max-content; max-width: 90%; pointer-events: none }
+#redi-camera .notice:empty { display: none }
+#redi-camera .problem {
+  position: absolute; inset: calc(62px + env(safe-area-inset-top)) 0 env(safe-area-inset-bottom);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+  background: radial-gradient(ellipse at center,#352032,transparent 68%); padding: 10px; gap: 12px;
+}
+#redi-camera h2, #redi-camera p { margin: 0; max-width: 310px }
+#redi-camera p { color: #eee9f5; font-weight: 500; margin-bottom: 8px }
+#redi-camera .problem button { min-width: 200px; background: #383747 }
+#redi-camera .problem [data-cam=retry], #redi-camera .actions a { background: #ce1028; box-shadow: 0 4px #780010 }
+#redi-camera footer {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 10px; padding: 10px 8px calc(16px + env(safe-area-inset-bottom)); background: #101018;
+}
+#redi-camera .modes, #redi-camera .shoot, #redi-camera .actions { display: flex; align-items: center; justify-content: center; gap: 8px }
+#redi-camera .modes { border-radius: 28px; background: #252531; gap: 0 }
+#redi-camera .modes button { padding: 0 22px; background: transparent }
+#redi-camera .shoot { gap: clamp(24px,12vw,72px) }
+#redi-camera .shoot button, #redi-camera .actions button { background: #2c2c39 }
+#redi-camera .actions > * { padding: 0 clamp(12px,5vw,28px) }
+#redi-camera [data-cam=shutter] { width: 76px; height: 76px; border: 4px solid white; border-radius: 50%; background: transparent; padding: 0 }
+#redi-camera [data-cam=shutter]::before { content: ""; width: 60px; height: 60px; border-radius: 50%; background: white }
+#redi-camera.video [data-cam=shutter]::before { background: #ff3045 }
+#redi-camera[data-state=recording] [data-cam=shutter]::before { width: 32px; height: 32px; border-radius: 8px }
+#redi-camera[data-state=recording] footer { padding-top: 66px }
+@media (orientation: landscape) {
+  #redi-camera { flex-direction: row; direction: ltr }
+  #redi-camera:lang(ar) .problem, #redi-camera:lang(ar) footer { direction: rtl }
+  #redi-camera footer { width: calc(132px + env(safe-area-inset-right)); padding: 6px calc(8px + env(safe-area-inset-right)) 6px 8px }
+  #redi-camera .shoot, #redi-camera .actions, #redi-camera .modes { flex-direction: column; gap: 5px }
+  #redi-camera .modes { gap: 0 }
+  #redi-camera .actions > * { padding: 0 12px; width: 104px }
+  #redi-camera[data-state=recording] footer { padding-top: 6px }
+  #redi-camera .tools { right: 12px; top: auto; bottom: max(10px,env(safe-area-inset-bottom)); transform: none; grid-auto-flow: column }
+  #redi-camera .notice { bottom: calc(62px + env(safe-area-inset-bottom)) }
+}
+@media (max-height: 390px) {
+  #redi-camera .problem { gap: 6px; font-size: 14px }
+  #redi-camera .problem p { margin-bottom: 0 }
+}
+#redi-camera .lock {
+  position: absolute; top: calc(64px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+  pointer-events: none; padding: 6px 12px; border-radius: 20px; background: var(--glass);
+  font-size: 14px; width: max-content; max-width: 80%; text-align: center;
+}
+#redi-camera .lock:empty { display: none }
+#redi-camera .lock[data-lock=locked] { background: #005039; color: #c1ffde }
+#redi-camera .lock[data-lock=lost] { background: #80270b; color: white }
+#redi-camera .audio-controls {
+  grid-column: 2 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px; justify-self: end; width: min(100%, 312px); padding-inline-start: 6px;
+}
+#redi-camera .audio-controls button { padding: 4px 1px; flex-direction: column; gap: 2px; font-size: 12px; line-height: 1.2; border-radius: 16px }
+#redi-camera .audio-controls svg { width: 19px; height: 19px }
+#redi-camera .mic-status { padding: 8px; border-radius: 20px; background: var(--glass); display: flex; gap: 5px; justify-self: end }
+#redi-camera .mic-status svg { width: 17px; height: 17px }
+#redi-camera:lang(ar) .audio-controls button { font-size: 11px }

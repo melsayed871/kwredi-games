@@ -48,15 +48,18 @@ addEventListener('error', e => {
 <script src="sound.js?v=15"></script>
 <script src="hearts.js?v=15"></script>
 <script src="arcade.js?v=15"></script>
-<script src="look.js?v=15"></script>
+<script src="look.js?v=19"></script>
 <script src="howto.js?v=15"></script>
 <script src="home.js?v=15"></script>
 <script src="hunt.js?v=15"></script>
 <script src="players.js?v=15"></script>
 <script src="board.js?v=15"></script>
 <script src="wares.js?v=15"></script>
-<script src="menu.js?v=15"></script>
+<script src="menu.js?v=19"></script>
 <script src="shop.js?v=15"></script>
+<link rel="stylesheet" href="camera.css?v=23">
+<script src="tracking.js?v=22"></script>
+<script src="camera.js?v=23"></script>
 <script>
 'use strict';
 // ===================== PLATFORM LAYER =====================
@@ -134,6 +137,7 @@ function noise(dur, vol, freq = 6000, delay = 0, bus = sfxBus) {
 
 // Keyboard
 addEventListener('keydown', e => {
+  if (RediCamera.active) return;
   if (BOARD.open) { boardKey(e); return; }
   if (SHEET.open) { ensureAudio(); sheetKey(e); return; }
   if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown',' '].includes(e.key)) e.preventDefault();
@@ -146,6 +150,7 @@ let pointer = { x: W / 2, y: H / 2 }, swipe0 = null, shareArm = false;
 // Phones: swipe left/right/up/down, or tap. Computers: arrow keys and Space (mouse clicks and drags work too).
 const SWIPE_MIN = 26;
 document.addEventListener('pointerdown', e => {
+  if (RediCamera.active) return;
   if (BOARD.open || SHEET.open) { ensureAudio(); return; }
   e.preventDefault(); ensureAudio();
   const pt = toGame(e); pointer = pt; idleT = 0;
@@ -155,6 +160,7 @@ document.addEventListener('pointerdown', e => {
   if (huntPlaying()) hz.tx = huntClamp(pt.x);
 }, { capture: true, passive: false });
 document.addEventListener('pointermove', e => {
+  if (RediCamera.active) return;
   pointer = toGame(e);
   if (hold) { if (hold.id === e.pointerId) holdMove(pointer); return; }
   if (state === 'play' && mode === 'maze' && mz && !paused && !drawerS && !death && swipe0 && swipe0.id === e.pointerId) {   // swipe to run; keep the finger down to chain turns
@@ -169,7 +175,7 @@ document.addEventListener('pointermove', e => {
   s.fired = true;
   gameInput(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'), s.pt);
 }, { passive: true });
-function pointerEnd(e) { ensureAudio(); if (hold && hold.id === e.pointerId) { holdEnd(); return; } const s = swipe0; if (!s || s.id !== e.pointerId) return; swipe0 = null; if (!s.fired) gameInput('tap', s.pt); }
+function pointerEnd(e) { if (RediCamera.active) return; ensureAudio(); if (hold && hold.id === e.pointerId) { holdEnd(); return; } const s = swipe0; if (!s || s.id !== e.pointerId) return; swipe0 = null; if (!s.fired) gameInput('tap', s.pt); }
 document.addEventListener('pointerup', pointerEnd, true);
 document.addEventListener('pointercancel', e => { if (hold && hold.id === e.pointerId) hold = null; if (swipe0 && swipe0.id === e.pointerId) swipe0 = null; }, true);
 document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') paused = true; });
@@ -177,6 +183,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && sta
 let acc = 0, last = performance.now();
 function loop(now) {
   requestAnimationFrame(loop);
+  if (RediCamera.active) { last = now; backTick(); RediCamera.frame(now); return; }
   acc += Math.min(now - last, 250); last = now;
   while (acc >= 1000 / 60) { update(); acc -= 1000 / 60; }
   sheetFrame(); backTick();
@@ -553,12 +560,12 @@ const DIRS = ['up', 'left', 'right', 'down'];
 const B = {};
 function layoutButtons() {
   const bot = H - safeBottom, room = H - safeTop - safeBottom, small = room < 720, cs = room < 720 ? 0.66 : room < 900 ? 0.84 : 1; B.small = small; B.cs = cs;
-  // home screen: player, keys and settings on top, KWREDi in the middle, then the games, PLAY and four tiles
+  // home screen: player, keys and settings on top, KWREDi in the middle, then the games, PLAY and five tiles
   B.me = { x: 14, y: safeTop + 12, w: 212, h: 48 };
   B.keys = { x: 236, y: safeTop + 12, w: W - 310, h: 48 };
   B.set = { x: W - 62, y: safeTop + 12, w: 48, h: 48 };
-  const dh = small ? 60 : 68, dy = bot - dh - (TOUCH ? (safeBottom ? 12 : 16) : 34), dw = (W - 28 - 30) / 4;
-  ['shop', 'daily', 'board', 'box'].forEach((k, i) => { B[k] = { x: 14 + i * (dw + 10), y: dy, w: dw, h: dh }; });
+  const dh = small ? 60 : 68, dy = bot - dh - (TOUCH ? (safeBottom ? 12 : 16) : 34), dw = (W - 28 - 40) / 5;
+  ['shop', 'daily', 'camera', 'board', 'box'].forEach((k, i) => { B[k] = { x: 14 + i * (dw + 10), y: dy, w: dw, h: dh }; });
   const ph = small ? 56 : 68;
   B.play = { x: W / 2 - 145, y: dy - ph - (small ? 22 : 26), w: 290, h: ph };
   B.sub = { x: W / 2 - 130, y: B.play.y - (small ? 46 : 52), w: 260, h: small ? 36 : 40 };
@@ -1877,7 +1884,8 @@ function press(k, repeat) {
   if (howS) { if (!repeat) howKey(k); return; }
   if (state === 'title') {
     if (missionsOpen) { if (['escape', 'enter', ' ', 'd'].includes(k)) missionsOpen = false; return; }
-    if (k === 'd') { missionsOpen = true; missF = frames; FX.whoosh(); }
+    if (k === 'c' && !repeat) RediCamera.open();
+    else if (k === 'd') { missionsOpen = true; missF = frames; FX.whoosh(); }
     else if (k === 'h') openHow(mode); else if (k === 'b') openBox(); else if (k === 'r') boardOpen(); else if (k === 'k') shopOpen(); else if (k === 'w') sheetOpen('spin'); else if (k === 'o') sheetOpen('set'); else if (k === 'n') nameOpen();
     else if (k === 'enter' || k === ' ') { if (repeat) return; springBtn(B.play); tryStart(); }
     else if (k === 'arrowleft') { springBtn(B.gprev); setGame(gIdx - 1); FX.swish(-1); redi.squash = 0.2; }
@@ -1918,6 +1926,7 @@ function tapMenu(pt) {
       if (inRect(pt, B.mgo) || !inRect(pt, B.mpanel)) { missionsOpen = false; sfx.tap(); }
       return;
     }
+    if (inRect(pt, B.camera)) { RediCamera.open(); return; }
     if (inRect(pt, B.daily)) { missionsOpen = true; missF = frames; FX.whoosh(); return; }
     if (inRect(pt, B.how)) { openHow(mode); return; }
     if (inRect(pt, B.board)) { boardOpen(); return; }
@@ -2701,7 +2710,8 @@ function draw() {
 
 refit();
 requestAnimationFrame(loop);
-crewSend('view'); menuHello();
+if (new URLSearchParams(location.search).get('pin-test') === '1') RediCamera.open(true);
+else { crewSend('view'); menuHello(); }
 try { if (!window.KWLOST) sessionStorage.removeItem('kst-retry'); } catch (e) {}
 try { if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) {}
 </script>

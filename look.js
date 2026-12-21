@@ -40,7 +40,7 @@ function uiTap(pt) {
 function springBtn(b) { sprung = { pt: { x: b.x + b.w / 2, y: b.y + b.h / 2 }, f: frames }; }
 function anyButtonAt(pt) {
   if (boxS) return false;
-  const on = state === 'title' ? (missionsOpen ? ['mgo'] : ['play', 'gprev', 'gnext', 'dprev', 'dnext', 'me', 'keys', 'set', 'spin', 'boost', 'goal', 'how', 'shop', 'daily', 'board', 'box', 'card']) : state === 'over' ? ['again', 'change', 'share', 'rank', 'omis', 'ogoal'] : askHome ? ['stay', 'leave'] : paused ? ['resume', 'pshare', 'psnd', 'pmus', 'pvib', 'phow', 'quit'] : ['home', 'pause'];
+  const on = state === 'title' ? (missionsOpen ? ['mgo'] : ['play', 'gprev', 'gnext', 'dprev', 'dnext', 'me', 'keys', 'set', 'spin', 'boost', 'goal', 'how', 'shop', 'daily', 'camera', 'board', 'box', 'card']) : state === 'over' ? ['again', 'change', 'share', 'rank', 'omis', 'ogoal'] : askHome ? ['stay', 'leave'] : paused ? ['resume', 'pshare', 'psnd', 'pmus', 'pvib', 'phow', 'quit'] : ['home', 'pause'];
   return on.some(k => B[k] && inRect(pt, B[k])) || !!howS;
 }
 /** How far a button is pushed in: 1 while held, then a springy overshoot below 0 on release. */
@@ -416,7 +416,7 @@ function drawTitle() {
   else { const ht = mode === 'compound' ? T(L('← → steer · Space drops', '← → توجيه · Space إنزال'), L('Swipe ↔ to steer · tap to drop', 'اسحب ↔ للتوجيه · دوس للإنزال')) : mode === 'hunt' ? T(L('Move the mouse, or hold ← →', 'حرّك الماوس، أو دوس ← →'), L('Drag left and right. That is all!', 'اسحب يمين وشمال. بس كده!')) : mode === 'maze' ? T(L('Arrows run · Space dash · auto-fire', 'الأسهم للجري · Space اندفاع'), L('Swipe to run · tap to dash', 'اسحب للجري · دوس للاندفاع')) : T(L('Arrow keys → the right room', 'الأسهم → الأوضة الصح'), L('Swipe each item to its room', 'اسحب كل حاجة لأوضتها')), hw = Math.min(W - 40, textW(ht, 15, 600) + 30); ctx.fillStyle = 'rgba(20,20,32,.6)'; roundRect(W / 2 - hw / 2, sb.y + sh / 2 - 17, hw, 34, 17); ctx.fill(); fitTxt(ht, W / 2, sb.y + sh / 2, 15, hw - 20, '#fff', 'center', false, 600); }
   bigBtn(B.play, unl ? L('PLAY', 'يلا نلعب') + '  ▶' : '🔒', RED_A, RED, { pulse: unl, alpha: unl ? 1 : 0.6, size: 31, depth: 12 });
   drawDock();
-  if (!TOUCH) fitTxt(L('← → game · Space play · K shop · W spin · D missions · R leaders', '← → اللعبة · Space العب · K المحل · W اللفة · D المهام · R الأبطال'), W / 2, H - safeBottom - 13, 13, W - 30, 'rgba(255,255,255,.85)', 'center', false, 500);
+  if (!TOUCH) fitTxt(L('← → game · Space play · C camera · K shop · W spin · D missions · R leaders', '← → اللعبة · Space العب · C الكاميرا · K المحل · W اللفة · D المهام · R الأبطال'), W / 2, H - safeBottom - 13, 13, W - 30, 'rgba(255,255,255,.85)', 'center', false, 500);
   if (bubble) drawBubble(W / 2 - 70 * rs + 36, rb - 120 * rs, 'left');
 }
 
