@@ -75,6 +75,8 @@ async function run(engine) {
           await tap(name); await page.waitForSelector('[data-cam='+name+'][aria-pressed=true]');
         }
         await tap('shutter'); await state('recording');
+        await tap('zoom-in');
+        await page.waitForSelector('[data-cam=zoom-reset]:text-is("1.25×")');
         if(process.env.CHECK_SANTA) {
           for (const trick of ['dance','snow','hearts','gift']){
             await tap(trick);
@@ -84,6 +86,9 @@ async function run(engine) {
           await tap('lights');
           assert.equal(await page.locator('[data-cam=lights]').textContent(),'Gold');
         }
+        await tap('zoom-out');
+        await page.waitForSelector('[data-cam=zoom-reset]:text-is("1×")');
+        assert.equal(await page.locator('[data-cam=trees].detected span').textContent(), 'Tree 1');
         await page.evaluate(async()=>{
           for(let i=0;i<66;i++){
             window.pan=64*Math.sin(i*Math.PI/33);
@@ -103,6 +108,10 @@ async function run(engine) {
         });
         fs.writeFileSync(prefix+'.'+ext,Buffer.from(data,'base64'));
       } else {
+        await tap('zoom-in');
+        await page.waitForSelector('[data-cam=zoom-reset]:text-is("1.25×")');
+        await label(id);
+        await tap('zoom-reset');
         await tap('photo'); await tap('shutter'); await state('review');
         await page.locator('.preview img').evaluate(img=>img.decode());
         await page.screenshot({path:prefix+'-review.png'});

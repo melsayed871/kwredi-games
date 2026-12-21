@@ -58,6 +58,8 @@ const RediCamera = (() => {
     pose: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M8 14q4 5 8 0M9 9v1m6-1v1',
     turn: 'M6 8a10 5 0 1 0 12 0M6 4v5h5M12 3v11',
     pin: 'M12 22V3m-9 9h18M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0',
+    'zoom-in': 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6M7 10h6M10 7v6',
+    'zoom-out': 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6M7 10h6',
     plus: 'M5 12h14M12 5v14', minus: 'M5 12h14',
     music: 'M9 18V5l12-2v13M9 9l12-2M9 18a3.5 2.5 0 1 1-7 0 3.5 2.5 0 1 1 7 0M21 16a3.5 2.5 0 1 1-7 0 3.5 2.5 0 1 1 7 0',
     sound: 'M3 9h4l5-4v14l-5-4H3zM16 8q4 4 0 8M19 5q7 7 0 14',
@@ -85,6 +87,11 @@ const RediCamera = (() => {
           </div>
           <span class="mic-status" hidden></span>
         </header>
+        <div class="camera-zoom" role="group" dir="ltr" aria-label="${L('Camera zoom', 'تقريب الكاميرا')}" hidden>
+          ${button('zoom-in', L('Zoom camera in', 'قرّب الكاميرا'))}
+          <button data-cam="zoom-reset" title="${L('Reset camera zoom', 'رجّع الكاميرا للحجم الطبيعي')}">1×</button>
+          ${button('zoom-out', L('Zoom camera out', 'بعّد الكاميرا'))}
+        </div>
         <div class="tools">
           ${button('pin', L('Track the spot under KWREDi', 'تتبّع المكان تحت KWREDi'))}
           ${button('turn', L('Rotate KWREDi', 'لفّ KWREDi'))}
@@ -143,6 +150,22 @@ const RediCamera = (() => {
     const g = canvas.getContext('2d', { alpha: false });
     const pos = { x: 0.5, y: 0.66, size: 0.53, yaw: -0.25, pose: 0, zoom: 1, roll: 0, locked: false };
     const points = new Map();
+    // Normalized crop of the complete AR frame. Tracking always sees the full image.
+    const view = { x: .5, y: .5, zoom: 1 };
+    const zoomLabel = control('zoom-reset'), maxZoom = 4;
+    let targetZoom = 1, pinch;
+    function setView(zoom, x, y) {
+      const edge = .5 / zoom;
+      view.x = clamp(x, edge, 1 - edge);
+      view.y = clamp(y, edge, 1 - edge);
+      view.zoom = zoom;
+      const label = Number(zoom.toFixed(2)) + '×';
+      if (zoomLabel.textContent !== label) zoomLabel.textContent = label;
+      zoomLabel.setAttribute('aria-label', label + L(' · Reset camera zoom', ' · رجّع الكاميرا للحجم الطبيعي'));
+      control('zoom-in').disabled = targetZoom >= maxZoom;
+      control('zoom-out').disabled = targetZoom <= 1;
+    }
+    setView(1, .5, .5);
     const canRecord = !!(window.MediaRecorder && canvas.captureStream);
     let state, facing = 'environment', mirrored = false, video = (test || treeLink) && canRecord, source, pin, mic;
     let lock = '', manualOff = false, lostSince = 0;
@@ -236,7 +259,8 @@ const RediCamera = (() => {
     function mode(next) {
       state = next; root.dataset.state = next;
       const live = next === 'live', rec = next === 'recording';
-      points.clear();
+      points.clear(); pinch = null;
+      find('.camera-zoom').hidden = !live && !rec;
       badge.hidden = !live && !rec;
       find('.tree-controls').hidden = !live || test || mirrored;
       treeStatus.hidden = !live && !rec;
@@ -330,7 +354,7 @@ const RediCamera = (() => {
         message(L('Tap a printed detail to pin KWREDi', 'دوس على تفصيلة مطبوعة لتثبيت KWREDi'), 0);
         return;
       }
-      message(L('Drag to move · Pinch to resize', 'اسحب للتحريك · استخدم صباعين للتكبير'), 4500);
+      message(L('Drag to move · Pinch to zoom camera', 'اسحب للتحريك · قرّب الكاميرا بصباعين'), 4500);
     }
     async function startCamera() {
       clearReview(); release(); mode('loading');
@@ -381,6 +405,7 @@ const RediCamera = (() => {
 
     function frame(now) {
       if (!source || (state !== 'live' && state !== 'recording') || now - lastDraw < 31) return;
+      const elapsed = now - lastDraw;
       lastDraw = now;
       const sw = source.videoWidth || source.naturalWidth, sh = source.videoHeight || source.naturalHeight;
       if (!sw || !sh || (source === feed && feed.readyState < 2)) return false;
@@ -444,6 +469,16 @@ const RediCamera = (() => {
       } else if (!trees.hint() && !recording?.trees && (lock !== 'lost' || now - lostSince < 100)) {
         santa.draw(g,now,null);
         drawCharacter(canvas, santa.mode==='off'?pos:{...pos,x:.81,y:.91,size:.21}, now);
+      }
+      // Ease button steps while filming. The same canvas supplies preview, JPEG and video.
+      if (targetZoom !== view.zoom) {
+        const delta = targetZoom - view.zoom;
+        const z = Math.abs(delta) < .005 ? targetZoom : targetZoom - delta * Math.exp(-elapsed / 65);
+        setView(z, view.x, view.y);
+      }
+      if (view.zoom > 1) {
+        const cw = w / view.zoom, ch = h / view.zoom;
+        g.drawImage(canvas, view.x * w - cw / 2, view.y * h - ch / 2, cw, ch, 0, 0, w, h);
       }
       if (recording) title.textContent = '● 00:' + String(Math.floor((now - recording.start) / 1000)).padStart(2, '0');
       return true;
@@ -651,6 +686,10 @@ const RediCamera = (() => {
       if (name === 'trees') { treeMenu(list.hidden); return; }
       if (!list.hidden || !santaList.hidden) treeMenu(false);
       switch (name) {
+        case 'zoom-in': case 'zoom-out': case 'zoom-reset':
+          targetZoom = name === 'zoom-reset' ? 1 : clamp(targetZoom + (name === 'zoom-in' ? .25 : -.25), 1, maxZoom);
+          message('');
+          break;
         case 'lights':
           trees.light();treeUI();
           if(sounds && video)audio.bells('lights');
@@ -717,10 +756,6 @@ const RediCamera = (() => {
       const b = e.target.closest('button');
       if (b && !b.disabled) action(b.dataset.cam);
     };
-    const distance = () => {
-      const [a, b] = points.values();
-      return Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
-    };
     // Recording dimensions stay fixed if the phone rotates. Ignore letterboxing.
     function imageBounds() {
       const r = canvas.getBoundingClientRect();
@@ -728,51 +763,66 @@ const RediCamera = (() => {
       const width = canvas.width * scale, height = canvas.height * scale;
       return { left: r.left + (r.width - width) / 2, top: r.top + (r.height - height) / 2, width, height };
     }
+    function pinchGeometry(r) {
+      const [a,b] = points.values();
+      return {
+        distance: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
+        x: ((a.x + b.x) / 2 - r.left) / r.width - .5,
+        y: ((a.y + b.y) / 2 - r.top) / r.height - .5
+      };
+    }
     canvas.onpointerdown = e => {
       if (!list.hidden || !santaList.hidden) { treeMenu(false); return; }
-      if (trees.hint()) {
-        const r=imageBounds();
-        trees.tap((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height);
-        treeUI(); return;
-      }
-      if (santa.mode!=='off' || (trees.id && !santa.protected)) {
-        if(!recording){
-          const r=imageBounds();
-          santa.tap((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height);
-          message('');
-        }
-        return;
-      }
-      if (trees.id || recording?.trees) return;
-      if (recording && lock === 'locked') {
-        message(L('Position locked while filming', 'المكان ثابت أثناء التصوير'), 1400);
-        return;
-      }
       if (points.size >= 2) return;
+      const r = imageBounds();
+      if (e.clientX < r.left || e.clientX > r.left + r.width || e.clientY < r.top || e.clientY > r.top + r.height) return;
       canvas.setPointerCapture(e.pointerId);
-      points.set(e.pointerId, { x: e.clientX, y: e.clientY, start: true });
+      points.set(e.pointerId, { x:e.clientX, y:e.clientY, start:true });
+      if (points.size === 2) {
+        const mid = pinchGeometry(r);
+        targetZoom = view.zoom;
+        pinch = { ratio:view.zoom / mid.distance, x:view.x + mid.x / view.zoom, y:view.y + mid.y / view.zoom };
+        for (const p of points.values()) p.pinched = true;
+      }
       message('');
     };
     canvas.onpointermove = e => {
       const p = points.get(e.pointerId); if (!p) return;
-      const d = points.size === 2 && distance(), r = imageBounds();
       const dx = e.clientX - p.x, dy = e.clientY - p.y;
+      if (!pinch && p.start && Math.hypot(dx,dy) < 6) return;
+      const r = imageBounds();
       p.x = e.clientX; p.y = e.clientY; p.start = false;
-      if (d) {
-        for (const other of points.values()) other.pinch = true;
-        resize(distance() / d);
-      } else if (!p.pinch) move(pos.x + dx / r.width, pos.y + dy / r.height);
+      if (pinch) {
+        const mid = pinchGeometry(r);
+        targetZoom = clamp(mid.distance * pinch.ratio, 1, maxZoom);
+        setView(targetZoom, pinch.x - mid.x / targetZoom, pinch.y - mid.y / targetZoom);
+      } else if (!p.pinched && santa.mode === 'off') {
+        move(pos.x + dx / (r.width * view.zoom), pos.y + dy / (r.height * view.zoom));
+      }
     };
+    // Defer placement until release so the first finger of a pinch never sets
+    // a tree tip, moves the guest or drops a pin.
     canvas.onpointerup = e => {
-      const p = points.get(e.pointerId), r = imageBounds();
-      if (p && points.size === 1 && !p.pinch && !(recording && lock === 'locked')) {
-        if (p.start) move((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
+      const p = points.get(e.pointerId);
+      points.delete(e.pointerId); pinch = null;
+      if (!p || p.pinched) return;
+      const r = imageBounds();
+      const x = view.x + ((e.clientX - r.left) / r.width - .5) / view.zoom;
+      const y = view.y + ((e.clientY - r.top) / r.height - .5) / view.zoom;
+      if (trees.hint()) {
+        if (p.start) { trees.tap(x,y); treeUI(); }
+      } else if (santa.mode !== 'off' || (trees.id && !santa.protected)) {
+        if (p.start && !recording) santa.tap(x,y);
+      } else if (!trees.id && !recording?.trees) {
+        if (recording && lock === 'locked') {
+          message(L('Position locked while filming', 'المكان ثابت أثناء التصوير'), 1400);
+          return;
+        }
+        if (p.start) move(x,y);
         place();
       }
-      points.delete(e.pointerId);
-      for (const other of points.values()) other.start = false;
     };
-    canvas.onpointercancel = e => points.delete(e.pointerId);
+    canvas.onpointercancel = canvas.onlostpointercapture = e => { points.delete(e.pointerId); pinch = null; };
     root.onkeydown = e => {
       if (e.key === 'Escape') { e.preventDefault(); close(); return; }
       if (e.target !== canvas) return;

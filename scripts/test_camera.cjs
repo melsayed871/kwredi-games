@@ -56,6 +56,17 @@ async function run(browser, name, width, height, lang, full) {
   const shot = suffix => page.screenshot({ path: out + '/' + key + '-' + suffix + '.png' });
   const btn = k => page.locator('[data-cam="' + k + '"]');
   const tap = k => btn(k).tap();
+  const zoom = value => page.waitForSelector('[data-cam=zoom-reset]:text-is("' + value + '×")');
+  // At 2× the white patch at the top right of the mirrored test image
+  // leaves the frame. This area becomes blue sky, including in exports.
+  const sky = selector => page.locator(selector).evaluate(img => {
+    const c = document.createElement('canvas'), g = c.getContext('2d');
+    c.width = c.height = 100;
+    g.drawImage(img,0,0,100,100);
+    const [r,,b] = g.getImageData(87,18,1,1).data;
+    return b > r + 30;
+  });
+  const view = '#redi-camera canvas';
   const wait = s => page.waitForSelector('#redi-camera[data-state="' + s + '"]');
   const released = async () => assert.ok(await page.evaluate(() => streams.every(s => !s.active)));
   const layout = async () => {
@@ -98,9 +109,25 @@ async function run(browser, name, width, height, lang, full) {
       assert.ok(endX > startX + 0.01, 'character follows the scene ' + [startX, endX]);
       await tap('pin'); await tap('flip'); await wait('live'); await page.waitForTimeout(300);
       await tap('plus'); await tap('minus'); await tap('turn'); await tap('pose');
+      assert.equal(await sky(view), false);
+      await page.locator(view).evaluate(c => {
+        const r = c.getBoundingClientRect();
+        // Synthetic events have no native capture target.
+        c.setPointerCapture = () => {};
+        const touch = (type, pointerId, dx) => c.dispatchEvent(new PointerEvent('pointer'+type, {
+          pointerId, pointerType:'touch', clientX:r.left+r.width/2+dx, clientY:r.top+r.height/2
+        }));
+        touch('down',1,-40); touch('down',2,40);
+        touch('move',1,-80); touch('move',2,80);
+        touch('up',2,80); touch('up',1,-80);
+        delete c.setPointerCapture;
+      });
+      await zoom(2); await page.waitForTimeout(150);
+      assert.equal(await sky(view), true);
     }
     await tap('shutter'); await wait('review'); await layout(); await released();
     await page.locator('.preview img').evaluate(img => img.decode());
+    if (full) assert.equal(await sky('.preview img'), true);
     await shot('photo');
     await tap('share'); assert.match(await page.evaluate(() => window.shared), /\.jpg$/);
     const save = async () => {
@@ -139,6 +166,13 @@ async function run(browser, name, width, height, lang, full) {
     if (full || width === 412) { await tap('mic'); await page.waitForSelector('[data-cam=mic][aria-pressed=true]'); }
     if (full || width === 320) await shot('audio');
     await tap('shutter'); await wait('recording'); await layout();
+    if (full) {
+      await tap('zoom-reset'); await zoom(1);
+      assert.equal(await sky(view), false);
+      for(let i=0; i<4; i++) await tap('zoom-in');
+      await zoom(2);
+      assert.equal(await sky(view), true);
+    }
     await tap('pose'); await page.waitForTimeout(1300); await shot('recording'); await tap('shutter');
     await wait('review'); await released(); await save();
     await page.locator('.preview video').evaluate(async v => { v.muted = true; await v.play(); });
