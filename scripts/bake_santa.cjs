@@ -12,7 +12,7 @@ const fs=require('node:fs'),sharp=require('sharp'),{chromium}=require('playwrigh
    const a=window.actor=await createNoel(n);
    return [a.calls,a.triangles];
  },size));
- for(const [pose,count,time] of [['hug',8,4],['giant',16,1.795],['wave',40,5],['gift',32,2.4],['dance',32,3.2],['snow',32,3.2],['hearts',32,3.2]]){
+ for(const [pose,count,time] of [['sit',32,4],['behind',32,4],['hug',8,4],['giant',16,1.795],['wave',40,5],['gift',32,2.4],['dance',32,3.2],['snow',32,3.2],['hearts',32,3.2]]){
    if(process.argv.length>2 && !process.argv.slice(2).includes(pose)) continue;
    const frames=[];
    for(let i=0;i<count;i++){
@@ -23,7 +23,7 @@ const fs=require('node:fs'),sharp=require('sharp'),{chromium}=require('playwrigh
    }
    const sheet=await sharp({create:{width:size*8,height:size*(count/8),channels:4,background:'#00000000'}})
      .composite(frames).png().toBuffer();
-   const width=time===3.2?2560:size*8;
+   const width=count===32?2560:size*8;
    await sharp(sheet).resize(width).webp({quality:87}).toFile('santa/'+pose+'.webp');
    console.log(pose,count);
  }

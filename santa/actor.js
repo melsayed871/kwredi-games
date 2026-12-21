@@ -126,7 +126,26 @@ export async function createNoel(resolution=640) {
   parcelPart(new T.BoxGeometry(3.5,18.4,21.3),foil,0,0,0);
   parcelPart(new T.BoxGeometry(21.3,18.4,3.5),foil,0,0,0);
   for(const s of [-1,1]) parcelPart(new T.TorusGeometry(3.2,1,8,22),foil,s*3.15,12,0,s*.4);
+  const velvet=new T.MeshStandardMaterial({color:0x800e16,roughness:.97});
+  const knees=legs.map(({knee})=>{
+    const cushion=new T.Mesh(new T.SphereGeometry(9.4,24,16),velvet);
+    cushion.position.set(0,-.25,-.7);
+    knee.add(cushion); calls++;triangles+=cushion.geometry.index.count/3;
+    return cushion;
+  });
+  const seat=joint(root,'Gift seat',0,21,4);
+  for(const part of present.children.slice(0,4)) seat.add(part.clone());
+  const band=new T.Mesh(new T.BoxGeometry(21.12,.45,21.12),foil);
+  band.position.y=5;seat.add(band);
+  seat.scale.set(3.4,2.32,2.56);
+  seat.rotation.y=-.17;
+  calls+=5; triangles+=60;
   function render(mode,t,yaw=0) {
+    const sit=mode==='sit', peek=mode==='behind';
+    seat.visible=sit;
+    for(const knee of knees)knee.visible=sit;
+    const hello=(1-cos(2*pi*(t%4)/4))*.5;
+    const lean=peek ? .075*sin(t*pi/2) : 0;
     const gift=mode==='gift', clock=t%2.4;
     const throwUp=gift?clamp((clock-.31)/.42)*clamp((1.6-clock)/.6):0;
     const windup=gift?sin(pi*clamp(clock/.55)):0;
@@ -147,11 +166,22 @@ export async function createNoel(resolution=640) {
     root.rotation.set(-fall*1.42,yaw,mode==='dodge'?recoil*.24:0);
     hips.position.y=94+Math.abs(stride)*3;
     body.rotation.x=mode==='hit'?-recoil*.34:sin(t*2)*.012;
+    body.rotation.y=sit ? .12 : 0;
     body.rotation.z=hug?-.046:sin(t*1.5)*.014;
     head.rotation.set(.02*sin(t*2.5),-.08*reach+.055*sin(t*1.6),-.09*reach+.03*cos(t*2));
     // A planted step and alternating arms, a two-handed snow spell,
     // and a kiss blown from the glove to the camera.
     hips.position.x=groove*4;
+    if(peek){
+      body.rotation.z=lean;
+      head.rotation.z=-lean*1.6;
+      head.rotation.x=.08*sin(t*pi);
+    }
+    if(sit) {
+      hips.position.y=55.9;
+      body.rotation.x=.09+.018*sin(t*pi);
+      head.rotation.set(-.06,.13*sin(t*pi/2),.053*cos(t*pi/2));
+    }
     if(dance){
       hips.position.y-=3*groove*groove;
       body.rotation.z=groove*.15;
@@ -189,6 +219,22 @@ export async function createNoel(resolution=640) {
       leg.rotation.x=-s*stride*(running?.75:.45);
       knee.rotation.x=Math.max(0,-stride*s)*(running?1.1:.53);
       leg.rotation.z=-.075*groove;
+      if(sit) {
+        // Fold the thighs forward and counter-rotate the knees so both
+        // soles stay planted. The outer arm lifts into a seated wave.
+        leg.rotation.x=-1.47; knee.rotation.x=1.34;
+        const greet=s<0 ? hello*hello : 0;
+        upper.rotation.set(-.53+.33*greet,0,s*(.23+.97*greet));
+        fore.rotation.set(-.65+.43*greet,s*.12,s*(-.58+2.28*greet+.25*greet*sin(t*pi*3)));
+        hand.rotation.x=.54*(1-greet);
+        hand.rotation.z=s*.32*sin(t*pi*3)*greet;
+      }
+      if(peek){
+        const lift=.5+.5*sin(t*pi/2+s*pi/2);
+        upper.rotation.set(-.3,0,s*(.97+.3*lift));
+        fore.rotation.set(-.21,0,s*(1.13+.56*lift+.2*sin(t*pi*3)));
+        hand.rotation.z=s*.29*cos(t*pi*3);
+      }
       if(dance){
         const push=Math.max(0,groove*s);
         upper.rotation.set(-.4,0,s*(.36+envelope*.72+.64*groove*s));
@@ -221,7 +267,7 @@ export async function createNoel(resolution=640) {
   }
   function dispose() {
     scene.traverse(n=>n.geometry?.dispose());
-    cloth.dispose();boot.dispose();wrapPaper.dispose();foil.dispose();
+    velvet.dispose();cloth.dispose();boot.dispose();wrapPaper.dispose();foil.dispose();
     atlas.dispose(); renderer.dispose(); renderer.forceContextLoss();
   }
   return {render,dispose,triangles,calls,canvas:renderer.domElement};

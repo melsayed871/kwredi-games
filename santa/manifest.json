@@ -66,6 +66,24 @@
   },
   "actions": [
     {
+      "id": "sit",
+      "role": "sit",
+      "durationSeconds": 4,
+      "file": "santa/actor.js",
+      "loop": true,
+      "rootMotion": "in-place",
+      "contactEvents": []
+    },
+    {
+      "id": "behind",
+      "role": "behind",
+      "durationSeconds": 4,
+      "file": "santa/actor.js",
+      "loop": true,
+      "rootMotion": "in-place",
+      "contactEvents": []
+    },
+    {
       "id": "hug",
       "role": "hug",
       "durationSeconds": 4,

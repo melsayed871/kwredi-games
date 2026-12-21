@@ -56,13 +56,32 @@ async function test(engine) {
           effect.draw(g,performance.now()+(trick?1300:0),null);
           checks.push(probes.every(([x,y],i)=>g.getImageData(x,y,1,1).data.every((v,k)=>Math.abs(v-before[i][k])<=4)));
         }
+        await effect.select('smart');
+        const layout=effect.layout;
+        effect.toggleHats(true);
+        source();effect.capture(c,performance.now(),false,true);
+        const original=g.getImageData(0,0,c.width,c.height).data;
+        effect.foreground(g);
+        const after=g.getImageData(0,0,c.width,c.height).data;
+        // Every guest gets a red cap above the eyes, with the central
+        // face and clothing pixels left intact.
+        const hats=Array.from({length:count},(_,i)=>{
+          let changed=0;
+          for(let y=84;y<158;y++)for(let x=70+i*135;x<110+i*135;x++){
+            const k=(y*c.width+x)*4;
+            if(after[k]>after[k+1]*1.6 && Math.abs(after[k]-original[k])>15)changed++;
+          }
+          return changed>90;
+        });
         effect.reset();
-        return {group,checks};
+        return {group,checks,hats,layout};
       },count);
       assert.equal(result.group?.count,count);
       assert.equal(result.group.dir,-1,'Santa should stand on the open right side');
       assert.deepEqual(result.checks,[true,true]);
-      console.log('PASS',engine.name(),count,'guests, shoulders and faces protected during Hug and Hearts');
+      assert.equal(result.layout,'behind');
+      assert.ok(result.hats.every(Boolean),JSON.stringify(result.hats));
+      console.log('PASS',engine.name(),count,'guests, masks, automatic back row and hats');
     }
   } finally { await browser.close(); }
 }

@@ -6,11 +6,11 @@ function makeNoelEffect() {
   const read=sample.getContext('2d',{willReadFrequently:true}), matte=mask.getContext('2d');
   const layer=document.createElement('canvas'), compose=layer.getContext('2d');
   let trick='',thrown=-Infinity,serial=0;
-  const clips={gift:[32,2.4],dance:[32,3.2],snow:[32,3.2],hearts:[32,3.2],hug:[8,4],giant:[16,1.795],wave:[40,5]};
+  const clips={sit:[32,4],behind:[32,4],gift:[32,2.4],dance:[32,3.2],snow:[32,3.2],hearts:[32,3.2],hug:[8,4],giant:[16,1.795],wave:[40,5]};
   const sheets=new Map();
   function frames(name){
     if(!sheets.has(name)){
-      const img=new Image(); img.src='santa/'+name+'.webp?v=27';sheets.set(name,img);
+      const img=new Image(); img.src='santa/'+name+'.webp?v=31';sheets.set(name,img);
     }
     return sheets.get(name);
   }
@@ -19,7 +19,38 @@ function makeNoelEffect() {
   let mode='off',actor,worker,ready=false,manual,person,seen,loading,failed;
   let next=0,scale=1,last=-Infinity,epoch=0,started=0,image,stillDone=false;
   const clamp=(a,b,c)=>Math.max(b,Math.min(c,a));
-  let guests=[], sideSince=0;
+  let guests=[], sideSince=0, hats=false, automatic='wave', pending='', changeAt=0;
+  let raised=0, heldSince=0, reacted=false;
+  // Debounce a gesture and rearm only after hands have dropped. A manual
+  // trick takes precedence. Keep gestures local to one guest in a group.
+  function respond(now) {
+    if(mode!=='smart' || loading || matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    const hands=Math.max(0,...guests.map(p=>p.time===now?p.raised||0:0));
+    if(hands!==raised){raised=hands;heldSince=now;return;}
+    if(!hands) {if(now-heldSince>320)reacted=false;return;}
+    if(reacted || now-heldSince<(hands===2?270:470) || now-thrown<4500)return;
+    reacted=true;
+    perform(hands===2?'snow':'wave');
+  }
+  function layout() {
+    if(mode==='smart')return person?automatic:manual?'hug':'wave';
+    return mode;
+  }
+  // Reserve headroom for a back row or choose the open side. Wait for
+  // sustained posture changes before switching between standing and seated.
+  function chooseLayout(now,w,h) {
+    const seated=guests.filter(p=>p.seated).length;
+    const top=Math.min(...guests.map(p=>p.nose.y-.42*p.width*w/h));
+    const space=Math.max(person.lo,1-person.hi);
+    const room=space>.17 && space>person.width*1.19;
+    let next=room?'beside':'hug';
+    if(seated && guests.length===1 && room) next='sit';
+    else if(top>.21 && (guests.length>1 || seated || !room)) next='behind';
+    else if(guests.length===1 && person.floor && room) next='hug';
+    if(!seen || now-seen>750)automatic=next;
+    if(next!==pending){pending=next;changeAt=now;}
+    if(now-changeAt>540) automatic=next;
+  }
   // Follow the outside shoulder of the group. Keep the same side when the
   // camera wobbles or one guest disappears briefly behind another.
   function group(data,now) {
@@ -35,6 +66,13 @@ function makeNoelEffect() {
         const rate=p.estimated ? .35 : .65;
         p.width=match.width+(p.width-match.width)*rate;
         if(!p.floor && p.estimated) p.floor=match.floor;
+        if(p.seated==null)p.seated=match.seated;
+        if(p.eyes && match.eyes) {
+          for(const key of ['x','y','roll','span']){
+            const amount=key==='x'||key==='y' ? .78 : .43;
+            p.eyes[key]=match.eyes[key]+(p.eyes[key]-match.eyes[key])*amount;
+          }
+        }
       }
       current.push({...p,time:now});
     }
@@ -74,12 +112,13 @@ function makeNoelEffect() {
     const floor=edge.floor || (nearest?.floor ? edge.y+nearest.floor-nearest.y : null);
     const rate=person && person.dir===dir && Math.abs(edge.x-person.x)<.15 ? .56 : 1;
     const smooth=(key,value)=>value==null ? null : value*rate+(person?.[key]??value)*(1-rate);
-    person={dir,count:guests.length,lo,hi,x:smooth('x',edge.x),y:smooth('y',edge.y),
+    person={dir,count:guests.length,gap:person?.count===guests.length ? person.gap : 0,lo,hi,x:smooth('x',edge.x),y:smooth('y',edge.y),
       width:smooth('width',edge.width),floor:smooth('floor',floor)};
+    chooseLayout(now,w,h);respond(now);
     seen=now;
   }
   function reset() {
-    guests=[]; sideSince=0;
+    raised=0; reacted=false; guests=[]; sideSince=0; seen=undefined; pending=''; hats=false; automatic='wave';
     epoch++; serial++; thrown=-Infinity; trick=''; sheets.clear(); slow=previous=0; sheet=null; mode='off'; person=manual=image=null;
     worker?.terminate(); worker=null; checked=prepared=false; ready=loading=stillDone=failed=false;
     actor?.dispose(); actor=null; last=-Infinity; scale=1; next=0;
@@ -87,7 +126,7 @@ function makeNoelEffect() {
   function track() {
     const token=epoch; jobStart=performance.now();
     try {
-      const job=worker=new Worker('santa/pose.js?v=30');
+      const job=worker=new Worker('santa/pose.js?v=31');
       function fail() {
         if(token!==epoch) return;
         job.terminate(); worker=null; ready=false; failed=true;
@@ -105,18 +144,23 @@ function makeNoelEffect() {
     } catch { failed=true; }
   }
   async function select(name) {
-    if(name==='off'){reset();return;}
+    if(name==='off'){
+      if(!hats)reset();
+      else {serial++; mode='off'; manual=null; trick='';}
+      return;
+    }
     serial++;
-    thrown=-Infinity; mode=name; scale=1; started=performance.now(); last=-Infinity; manual=null;
+    raised=0; reacted=false; thrown=-Infinity; mode=name; scale=1; started=performance.now(); last=-Infinity; manual=null;
     stillDone=false;
     if(!worker && !failed) track();
-    sheet=frames(mode);
+    sheet=frames(mode==='smart'||mode==='beside'?'wave':mode);
+    if(mode==='smart') for(const pose of ['behind','hug','sit'])frames(pose);
     frames('gift');
     if(baked || actor || loading) return;
     loading=true;
     const token=epoch;
     try {
-      const {createNoel}=await import('./actor.js?v=27');
+      const {createNoel}=await import('./actor.js?v=31');
       if(token!==epoch) return;
       const model=await createNoel(512);
       if(token!==epoch){model.dispose();return;}
@@ -128,7 +172,7 @@ function makeNoelEffect() {
   }
   function capture(canvas,now,still,trees) {
     prepared=false;
-    if(mode==='off' && !trees) return;
+    if(mode==='off' && !trees && !hats) return;
     if(!worker && !failed) track();
     if(manual && !still && manual.pin && manual.pin(canvas,manual)==='weak') manual.pin=null;
     if(!still && person && now-seen>750) {person=null;guests=[];}
@@ -256,8 +300,71 @@ function makeNoelEffect() {
     if(id!==serial || mode==='off')return false;
     trick=name; thrown=performance.now();last=-Infinity;return true;
   }
+  // Generate the felt, piping and fur once per session. Anchor the centre
+  // of the inner brim at (230, 315) and scale it with the eye separation.
+  let cap;
+  function makeCap() {
+    const c=document.createElement('canvas');c.width=580;c.height=430;
+    const g=c.getContext('2d');
+    let seed=189;
+    const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+    const shade=(gradient,colors)=>{
+      colors.forEach((color,i)=>gradient.addColorStop(i/(colors.length-1),color));
+      return gradient;
+    };
+    function shape(d,fill) { g.fillStyle=fill;g.fill(new Path2D(d)); }
+    const red=shade(g.createLinearGradient(54,106,404,210),['#840321','#df0630','#ff3441','#cf0621','#750522']);
+    const wool=shade(g.createLinearGradient(210,227,230,327),['#c39989','#fff7df','#fffef6','#dcc6b5']);
+    shape('M236 52 Q380 16 467 172 Q506 246 504 318 L467 331 Q402 219 267 162Z',
+      shade(g.createLinearGradient(411,201,483,171),['#54071d','#ac021a','#f61c32']));
+    shape('M55 294 Q74 110 205 54 Q307 6 392 86 Q345 140 406 290Z',red);
+    shape('M119 202 Q219 82 344 93 Q250 112 119 202','#ffd4b132');
+    shape('M365 110 Q309 141 264 236 Q334 164 365 110','#49001855');
+    shape('M94 238 Q145 123 234 103 Q160 139 94 238','#fff2c41e');
+    shape('M42 285 Q52 241 112 232 Q268 194 396 237 Q441 254 420 331 Q233 285 50 340Z','#3e0a2055');
+    shape('M43 280 Q42 254 79 240 Q231 192 385 228 Q426 237 421 312 Q415 333 388 321 Q247 285 71 331 Q36 340 43 280Z',wool);
+    const puff=shade(g.createRadialGradient(468,307,4,490,333,65),['#fffef7','#fff9eb','#f3e4cc','#b69b8b']);
+    g.beginPath();g.arc(489,331,57,0,Math.PI*2);g.fillStyle=puff;g.fill();
+    g.lineWidth=1.6;
+    for(let i=0;i<5400;i++){
+      const pom=i<1400, a=rand()*Math.PI*2, k=Math.sqrt(rand()), f=rand();
+      const x=pom?489+Math.cos(a)*59*k:47+rand()*371;
+      const y=pom?331+Math.sin(a)*59*k:215+((x-249)/190)**2*29+f*91;
+      g.strokeStyle=rand()<.75?'#fffdf654':'#80553429';
+      g.beginPath();g.moveTo(x,y);g.lineTo(x+Math.sin(a)*7,y+Math.cos(a)*7);g.stroke();
+    }
+    // Gold embroidered snowflake above the temple.
+    g.translate(328,176); g.lineCap='round';g.lineWidth=5;g.strokeStyle='#ffdc80';
+    for(let i=0;i<6;i++){
+      g.rotate(Math.PI/3);g.beginPath();g.moveTo(0,0);g.lineTo(0,30);
+      g.moveTo(-8,21);g.lineTo(0,14);g.lineTo(8,21);g.stroke();
+    }
+    return c;
+  }
+  function hatsOnGuests(g) {
+    if(!hats || !guests.length)return;
+    if(!cap)cap=makeCap();
+    const {width:w,height:h}=g.canvas;
+    for(const p of guests){
+      const eyes=p.eyes;
+      if(!eyes || eyes.span<.006 || p.time<seen-150) continue;
+      const span=clamp(eyes.span,p.width*.12,p.width*.25)*w;
+      const k=span/111;
+      g.save();g.translate(eyes.x*w,eyes.y*h);g.rotate(eyes.roll);
+      g.translate(0,-span*.77);
+      g.scale(eyes.x>.75?-k:k,k);
+      g.drawImage(cap,-230,-315);
+      g.restore();
+    }
+  }
+  function toggleHats(value) {
+    hats=value;
+    if(hats && !worker && !failed)track();
+    if(!hats && mode==='off')reset();
+  }
   function foreground(g) {
     if(prepared) g.drawImage(layer,0,0);
+    hatsOnGuests(g);
   }
   function draw(g,now,tree,defer=false) {
     if(mode==='off' || loading) {
@@ -265,10 +372,11 @@ function makeNoelEffect() {
       return;
     }
     const {width:w,height:h}=g.canvas, target=person?.count>1 ? person : manual||person;
-    const hug=mode==='hug', giant=mode==='giant';
+    const pose=layout(), hug=pose==='hug', giant=pose==='giant';
+    const behind=pose==='behind', sit=pose==='sit';
     const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
     const play=trick && now>=thrown && now-thrown<clips[trick][1]*1000;
-    const name=play?trick:mode, activeSheet=play?frames(name):sheet;
+    const name=play?trick:pose==='beside'?'wave':pose, activeSheet=frames(name);
     const t=reduced?(name==='gift'?.43:1.2):Math.max(0,(now-(play?thrown:started))/1000);
     // Drop live rendering only when it repeatedly misses the frame budget.
     // The fallback frames are rendered from the exact same joints and clips.
@@ -325,6 +433,44 @@ function makeNoelEffect() {
         x=clamp(end-dir*reach,height*.14,w-height*.14);
       }
     }
+    if(behind && person) {
+      // The face goes in the gap nearest the group centre. Feet remain
+      // behind the guests, and the untouched foreground is restored last.
+      const mid=(person.lo+person.hi)/2;
+      let best=Infinity, selected=0, centre=guests[0].x-dir*person.width*.58;
+      // Stay on one gap as the group moves so Santa cannot flick between
+      // equally good gaps in odd-sized groups.
+      for(let i=1;i<guests.length;i++){
+        const a=guests[i-1],b=guests[i],gap=(a.nose.x+b.nose.x)*.5;
+        const cost=Math.abs(gap-mid)-.32*(b.nose.x-a.nose.x)+(person.gap && person.gap!==i ? .08 : 0);
+        if(cost<best){centre=gap;best=cost;selected=i;}
+      }
+      person.gap=selected;
+      const head=Math.min(...guests.map(p=>p.nose.y*h-p.width*w*(hats ? .68 : .37)));
+      const ground=person.floor ? Math.min(h*.98,person.floor*h) : h*.95;
+      const top=clamp(head-.23*h,.026*h,.48*h);
+      height=Math.min((ground-top)*scale,w*1.48);
+      y=Math.min(ground,top+height);
+      // Tuck Santa behind an outer shoulder when headroom is limited.
+      if(head<.19*h && Math.max(person.lo,1-person.hi)>.19)
+        centre=dir===1 ? person.lo+person.width*.03 : person.hi-person.width*.03;
+      x=clamp(centre*w,.14*w,.86*w);
+    } else if(sit) {
+      // The seat lowers the hips 38 cm. Match the real shoulder line
+      // and floor, even when a table hides the lower body.
+      const floor=target?.floor ? target.floor*h : target ? Math.min(h*.97,target.y*h+height*.55) : y;
+      if(target){
+        const fromShoulders=(floor-target.y*h)/.52;
+        height=clamp(fromShoulders,.38*h,h*1.18)*scale;
+        x=(dir===1?person?.lo:person?.hi)??target.x;
+        x=x*w-dir*.205*height;
+      }
+      height=Math.min(height,w*1.29);
+      x=clamp(x,height*.22,w-height*.22);
+      y=Math.min(h*.985,floor);
+    }
+    // A seated Santa stands up for a trick and returns to his gift seat.
+    height=Math.min(height,play && sit ? y*.99 : (sit?y*1.21:y*1.01));
     const k=height/195;
     g.save();g.translate(x,y);g.scale(dir*k,k);
     g.save();g.scale(1,.19);
@@ -343,7 +489,7 @@ function makeNoelEffect() {
       g.drawImage(image,side*(i%8),side*Math.floor(i/8),side,side,-110,-210,220,220);
     } else g.drawImage(image,-110,-210,220,220);
     g.restore();
-    if(play && !reduced){
+    if(play && !reduced && name!=='wave'){
       g.save();g.translate(x,y);g.scale(dir*k,k);particles(g,name,t);g.restore();
       if(name==='hearts' && guests.length>1)groupHearts(g,t);
     }
@@ -353,7 +499,10 @@ function makeNoelEffect() {
     manual={x,y,dir:x<.5?-1:1,pin:makeScenePin(),zoom:1,roll:0};
   }
   return {select,capture,draw,reset,tap,
-    perform,foreground,
+    perform,foreground,toggleHats,
+    get hats(){return hats;},
+    get layout(){return layout();},
+    get hasEyes(){return guests.some(p=>p.eyes);},
     get guest(){return person;},
     get detecting(){return !!worker && !checked && performance.now()-jobStart<4000;},
     get protected(){return !!(person || manual);},
