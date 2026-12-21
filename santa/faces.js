@@ -19,7 +19,9 @@ function measure(points,blend,w,h) {
   const {eyeBlinkLeft:left,eyeBlinkRight:right,mouthSmileLeft:sl,mouthSmileRight:sr,jawOpen}=score;
   const reaction=Math.max(left,right)>.56 && Math.min(left,right)<.30?'wink':
     jawOpen>.42?'snow':(sl+sr)/2>.52?'hearts':'';
-  return {x:x/w,y:y/h,width:width/w,roll,reaction,eyeX:(a.x+b.x)/(2*w),eyeY:(a.y+b.y)/(2*h)};
+  const yaw=Math.max(-.85,Math.min(.85,Math.atan2(r.z-l.z,across)));
+  const pitch=Math.max(-.19,Math.min(.19,(chin.z-top.z)/Math.max(1,length)*.52));
+  return {yaw,pitch,x:x/w,y:y/h,width:width/w,roll,reaction,eyeX:(a.x+b.x)/(2*w),eyeY:(a.y+b.y)/(2*h)};
 }
 async function start(){
   const files=await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22-rc.20250304/wasm');

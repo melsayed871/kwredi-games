@@ -256,3 +256,15 @@
 @media (orientation:landscape) {
  #redi-camera #hat-list {max-height:calc(100dvh - 20px);left:86px;width:min(54vw,345px)}
 }
+#redi-camera #frames-list {max-height:calc(100dvh - 229px);overflow:auto;touch-action:pan-y}
+#redi-camera #frames-list button {background:var(--base);color:var(--accent);border:1px solid var(--accent);touch-action:pan-y}
+#redi-camera #frames-list button[aria-pressed=true]::before {content:'✓';margin-inline-end:4px}
+#redi-camera #frames-list button:last-child,#redi-camera [data-cam=smile] {grid-column:span 2}
+#redi-camera #hat-list [data-cam=smile] {color:#ffe298;background:#5e1331}
+#redi-camera #hat-list [data-cam=smile]::before {content:'☺';box-shadow:none;background:none;font-size:21px;height:auto;width:auto}
+@media (orientation:landscape){
+ #redi-camera #frames-list {max-height:calc(100dvh - 20px);left:86px;width:min(54vw,345px)}
+}
+@media (orientation:portrait) and (max-width:380px){
+ #redi-camera .modes button {min-width:39px;padding:0 4px;font-size:12px}
+}

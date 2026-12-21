@@ -1,7 +1,7 @@
 // Network first (players always get the newest version when online), cache as offline fallback.
 // Bump the version on every release.
-const CACHE = 'sky-tower-v33';
-const FILES = ['./', 'index.html', 'lines.js?v=15', 'sound.js?v=15', 'hearts.js?v=15', 'arcade.js?v=15', 'look.js?v=19', 'howto.js?v=15', 'home.js?v=15', 'hunt.js?v=15', 'players.js?v=15', 'board.js?v=15', 'wares.js?v=15', 'menu.js?v=32', 'tracking.js?v=27', 'trees.js?v=30', 'tree-match.js?v=30', 'tree-data.js?v=30', 'santa/effect.js?v=33', 'santa/faces.js?v=33', 'camera.js?v=33', 'camera.css?v=33', 'shop.js?v=15', 'voice/en/hi.mp3', 'voice/en/cheer.mp3', 'voice/en/fun.0.mp3', 'voice/ar/hi.mp3', 'voice/ar/cheer.mp3', 'voice/ar/fun.0.mp3', 'music/tracks.json', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];  // remaining voice clips and songs are cached on first play
+const CACHE = 'sky-tower-v34';
+const FILES = ['./', 'index.html', 'lines.js?v=15', 'sound.js?v=15', 'hearts.js?v=15', 'arcade.js?v=15', 'look.js?v=19', 'howto.js?v=15', 'home.js?v=15', 'hunt.js?v=15', 'players.js?v=15', 'board.js?v=15', 'wares.js?v=15', 'menu.js?v=32', 'tracking.js?v=27', 'trees.js?v=30', 'tree-match.js?v=30', 'tree-data.js?v=30', 'santa/effect.js?v=34', 'santa/faces.js?v=34', 'santa/millinery.js?v=34', 'santa/holiday.webp?v=34', 'santa/engine.js', 'camera.js?v=34', 'camera.css?v=34', 'shop.js?v=15', 'voice/en/hi.mp3', 'voice/en/cheer.mp3', 'voice/en/fun.0.mp3', 'voice/ar/hi.mp3', 'voice/ar/cheer.mp3', 'voice/ar/fun.0.mp3', 'music/tracks.json', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];  // remaining voice clips and songs are cached on first play
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))));

@@ -75,6 +75,21 @@ const RediCamera = (() => {
     const root = document.createElement('dialog');
     root.id = 'redi-camera'; root.lang = lang; root.dir = lang === 'ar' ? 'rtl' : 'ltr';
     root.setAttribute('aria-label', L('KWREDi Camera', 'كاميرا KWREDi'));
+    const frames=[
+      ['Christmas 2026','كريسماس ٢٠٢٦','#ffdd92','#87041c','Merry Christmas 2026',0],
+      ['New Year 2027','سنة جديدة ٢٠٢٧','#ffdc83','#18111e','Happy New Year 2027',1],
+      ['Midnight','نص الليل','#81ffeb','#201045','HELLO 2027',3],
+      ['Snow globe','تلج','#dcfaff','#144674','Winter 2026',2],
+      ['Fireworks','ألعاب نارية','#ff98e9','#490e4f','Cheers to 2027!',3],
+      ['Gala 2026','حفلة ٢٠٢٦','#ffd072','#082e29','Holiday Party 2026',1],
+      ['Clean','بدون إطار','#ffffff','#252536','',-1]
+    ];
+    const art=new Image();art.src='santa/holiday.webp?v=34';
+    function decal(ctx,index,x,y,size){
+      const half=art.naturalWidth/2;if(!half)return;
+      const top=[.08,.08,.94,1.04][index],height=[.82,.86,.96,.88][index];
+      ctx.drawImage(art,index%2*half,top*half,half,height*half,x,y+(1-height)*size/2,size,size*height);
+    }
     root.innerHTML = `
       <div class="scene">
         <video class="feed" playsinline muted autoplay></video>
@@ -114,8 +129,12 @@ const RediCamera = (() => {
           <button data-cam="trees" aria-expanded="false" aria-controls="tree-list">${icon('trees')}<span></span></button>
           <button data-cam="santa" aria-expanded="false" aria-controls="santa-list">${icon('santa')}<span>${L('Santa','بابا نويل')}</span></button>
           </div>
+          <div class="effect-list" id="frames-list" hidden>
+            ${frames.map(([en,ar,accent,base],i)=>`<button data-cam="border-${i}" style="--accent:${accent};--base:${base}">${L(en,ar)}</button>`).join('')}
+          </div>
           <div class="effect-list" id="hat-list" hidden>
             ${[['classic','Santa','بابا نويل'],['berry','Pink bow','فيونكة'],['elf','Elf','إلف'],['deer','Reindeer','غزال'],['gold','Gold crown','تاج دهبي'],['ice','Ice crown','تاج تلج'],['mix','Mix it up','تشكيلة'],['off','Hats off','من غير']].map(([id,en,ar])=>`<button data-cam="hat-${id}">${L(en,ar)}</button>`).join('')}
+            <button data-cam="smile">${L('Smile shutter · Photo','صورة بالابتسامة')}</button>
           </div>
           <div class="effect-list" id="santa-list" hidden>
             <button data-cam="smart">${L('Auto','تلقائي')}</button>
@@ -146,7 +165,7 @@ const RediCamera = (() => {
       </div>
       <footer>
         <div class="modes">
-          <button data-cam="party" aria-pressed="${!test && !treeLink}">${L('Xmas','العيد')}</button>
+          <button data-cam="party" aria-pressed="${!test && !treeLink}">${L('Frames','إطارات')}</button>
           <button data-cam="timer" aria-label="${L('Self-timer','مؤقت التصوير')}">◷</button><button data-cam="photo">${L('Photo', 'صورة')}</button><button data-cam="video">${L('Video', 'فيديو')}</button></div>
         <div class="shoot">
           ${button('pose', L('Change pose', 'غيّر الحركة'))}
@@ -198,7 +217,7 @@ const RediCamera = (() => {
     let audio, sounds = false, music = false, loadingSound = '';
     const badge = find('.lock');
     const trees = makeTreeScene(), list = find('#tree-list'), treeLabel = find('[data-cam=trees] span');
-    const hatList=find('#hat-list'), santa=makeNoelEffect(), santaList=find('#santa-list');
+    const frameList=find('#frames-list'),hatList=find('#hat-list'), santa=makeNoelEffect(art), santaList=find('#santa-list');
     function santaMenu(show) {
       santaList.hidden=!show;
       control('santa').setAttribute('aria-expanded', String(show));
@@ -220,6 +239,7 @@ const RediCamera = (() => {
     treeStatus.setAttribute('role', 'status');
     badge.after(treeStatus);
     function treeMenu(show) {
+      frameList.hidden=true;control('party').setAttribute('aria-expanded','false');
       hatList.hidden=true;
       santaMenu(false);
       list.hidden = !show;
@@ -363,6 +383,7 @@ const RediCamera = (() => {
       if (navigator.audioSession) try { navigator.audioSession.type = actx ? 'playback' : 'auto'; } catch {}
     }
     const shutter = control('shutter'), count = find('.count');
+    let smileUntil=0, frameId=test||treeLink?frames.length-1:new URLSearchParams(location.search).get('frame')==='2027'?1:0;
     let holiday = !test && !treeLink, delay = 0, tick, held, press, quick;
     root.classList.toggle('event', holiday);
     function cancelTimer() {
@@ -381,38 +402,54 @@ const RediCamera = (() => {
     }
     // Draw after zoom so the event frame stays fixed in every export.
     function festive(w,h,now) {
-      const u = Math.min(w,h)/400;
-      g.save();
-      g.scale(u,u); w/=u; h/=u;
-      for (let i=0;i<44;i++) {
-        const x = (i*73.13%100)/100*w;
-        const y = ((i*31.7 + now*(.009+i%4*.004))%(h+8))-4;
-        if (x>w*.12 && x<w*.88 && y>32 && y<h-48) continue;
-        g.fillStyle = i%3 ? '#ffffffdf' : '#ffe49e';
-        g.beginPath(); g.arc(x,y,1+i%3*.6,0,Math.PI*2); g.fill();
-      }
-      for (const side of [0,1]) {
-        g.save();
-        if (side) {g.translate(w,0); g.scale(-1,1);}
-        for (let i=0;i<4;i++) {
-          const x=16+i*23, y=[43,23,31,12][i];
-          g.fillStyle='#ffdfa0'; g.fillRect(x,0,1,y);
-          g.fillStyle=['#c80d28','#ffda82','#128362','#ffda82'][i];
-          g.beginPath(); g.arc(x,y,8-i,0,Math.PI*2); g.fill();
-          g.fillStyle='#ffffffac'; g.fillRect(x-3,y-4,2,3);
+      const u=Math.min(w,h)/400;
+      g.save();g.scale(u,u);w/=u;h/=u;
+      const variant=frames[frameId], [,,accent,base,label,kind]=variant;
+      const clock=matchMedia('(prefers-reduced-motion: reduce)').matches?1000:now;
+      const grad=g.createLinearGradient(0,0,0,h);
+      grad.addColorStop(0,base+'77');grad.addColorStop(.15,base+'00');
+      grad.addColorStop(.82,base+'00');grad.addColorStop(1,base+'aa');
+      g.fillStyle=grad;g.fillRect(0,0,w,h);
+      g.strokeStyle=accent;g.lineWidth=1.2;
+      for(const side of [0,1]){
+        g.save();if(side){g.translate(w,0);g.scale(-1,1);}
+        for(const lower of [0,1]){
+          g.save();if(lower){g.translate(0,h);g.scale(1,-1);}
+          g.beginPath();g.moveTo(7,76);g.lineTo(7,22);g.quadraticCurveTo(7,7,22,7);g.lineTo(96,7);g.stroke();
+          g.restore();
+        }
+        if(kind===0||kind===1){
+          decal(g,kind,-22,-23,130);
+          decal(g,kind,-25,h-81,125);
+        }else{
+          const x=42,y=46;
+          if(kind===2)decal(g,2,4,3,74);
+          else for(let i=0;i<28;i++){
+            const a=i*Math.PI/14,r=12+(i%3)*5+((clock*.019)%25);
+            g.globalAlpha=.35+.55*Math.sin(i+clock*.002)**2;
+            g.beginPath();g.moveTo(x+Math.cos(a)*r,y+Math.sin(a)*r);
+            g.lineTo(x+Math.cos(a)*(r+9),y+Math.sin(a)*(r+9));g.stroke();
+          }
         }
         g.restore();
       }
-      g.translate(w/2,h-31);
-      g.fillStyle='#920017ed'; g.strokeStyle='#ffdb88'; g.lineWidth=1.2;
-      g.beginPath(); g.moveTo(-109,0); g.lineTo(-96,-15); g.lineTo(96,-15);
-      g.lineTo(109,0); g.lineTo(96,15); g.lineTo(-96,15); g.closePath(); g.fill(); g.stroke();
-      g.fillStyle='white'; g.font='bold 13px system-ui'; g.textAlign='center'; g.direction='ltr';
-      g.fillText('KW RED  ✦  Christmas 2026',0,4.5,184);
+      for(let i=0;i<52;i++){
+        const y=(i*h*.618+clock*(.012+.007*(i%4)))%(h+8)-4;
+        const x=i%2?w-4-((i*37)%25):4+((i*37)%25);
+        g.fillStyle=i%3?accent:'#fff';g.globalAlpha=.55+.4*Math.sin(i+clock*.003);
+        if(kind===1||kind===3){g.save();g.translate(x,y);g.rotate(clock*.002+i);g.fillRect(-1,-3,2,6);g.restore();}
+        else {g.beginPath();g.arc(x,y,i%3+.7,0,Math.PI*2);g.fill();}
+      }
+      g.globalAlpha=1;g.translate(w/2,h-31);
+      g.fillStyle=base+'eb';g.beginPath();if(g.roundRect)g.roundRect(-113,-22,226,44,kind===3?4:21);else g.rect(-113,-22,226,44);g.fill();g.stroke();
+      g.textAlign='center';g.direction='ltr';g.fillStyle=accent;
+      g.font='bold 10px system-ui';g.fillText('K W   R E D',0,-7);
+      g.fillStyle='white';g.font=kind===1?'italic bold 19px Georgia,serif':'bold 16px system-ui';
+      g.fillText(label,0,12,199);
       g.restore();
     }
     function release(keepMic = false) {
-      cancelTimer(); clearTimeout(held); press = quick = null;
+      smileUntil=0;cancelTimer(); clearTimeout(held); press = quick = null;
       generation++;
       if (!keepMic) releaseMic();
       audio?.stop(); loadingSound = ''; stop(feed.srcObject); feed.srcObject = null;
@@ -663,6 +700,14 @@ const RediCamera = (() => {
         g.drawImage(canvas, view.x * w - cw / 2, view.y * h - ch / 2, cw, ch, 0, 0, w, h);
       }
       if (holiday) festive(w,h,now);
+      if(smileUntil && state==='live'){
+        if(now>smileUntil){smileUntil=0;message(L('Tap to take a photo','دوس للتصوير'));}
+        else if(now>smileUntil-11300 && santa.smiling && !shutter.disabled){
+          smileUntil=0;message('');
+          const id=generation;
+          queueMicrotask(()=>{if(id===generation && state==='live')capture();});
+        }
+      }
       if (recording) shutter.style.setProperty('--elapsed', Math.min(360,360*(now-recording.start)/(limit*1000))+'deg');
       if (recording) title.textContent = '● 00:' + String(Math.floor((now - recording.start) / 1000)).padStart(2, '0');
       return true;
@@ -855,6 +900,7 @@ const RediCamera = (() => {
     }
     function resize(k) { if(santa.mode!=='off') { santa.resize(k); return; } pos.size = clamp(pos.size * k, 0.14, 1.25); }
     function action(name) {
+      if(smileUntil){smileUntil=0;message('');}
       if (tick && name !== 'shutter') cancelTimer();
       if (name === 'close') { close(); return; }
       if (name === 'retry' || name === 'retake') {
@@ -864,7 +910,25 @@ const RediCamera = (() => {
       }
       if (name === 'pick') { picker.click(); return; }
       if (state !== 'live' && state !== 'recording') return;
+      if(name==='party'){
+        const open=frameList.hidden;treeMenu(false);frameList.hidden=!open;
+        control('party').setAttribute('aria-expanded',String(open));
+        [...frameList.children].forEach((b,i)=>b.setAttribute('aria-pressed',String(i===frameId)));
+        return;
+      }
+      if(name?.startsWith('border-')){
+        frameId=Number(name.slice(7));holiday=frameId!==frames.length-1;
+        root.classList.toggle('event',holiday);control('party').setAttribute('aria-pressed',String(holiday));
+        treeMenu(false);message('');return;
+      }
+      if(name==='smile'){
+        treeMenu(false);if(state!=='live'||video)return;
+        if(!santa.hats)santa.setStyle('classic');
+        smileUntil=performance.now()+12000;
+        message(L('Smile to take one photo · Tap another control to cancel','ابتسم للصورة · دوس أي اختيار تاني للإلغاء'),12000);return;
+      }
       if(name==='selfie-hat'||name==='hats'){
+        control('smile').hidden=video;
         const open=hatList.hidden;
         treeMenu(false);hatList.hidden=!open;
         for(const item of hatList.children)item.setAttribute('aria-pressed',String(item.dataset.cam==='hat-'+(santa.hats?santa.hatStyle:'off')));
@@ -884,7 +948,7 @@ const RediCamera = (() => {
         treeMenu(false); santaMenu(show); return;
       }
       if (name === 'trees') { treeMenu(list.hidden); return; }
-      if (!list.hidden || !santaList.hidden || !hatList.hidden) treeMenu(false);
+      if (!list.hidden || !santaList.hidden || !hatList.hidden || !frameList.hidden) treeMenu(false);
       switch (name) {
         case 'lens':
           if (!lens.hidden && !lens.disabled) startCamera(baseZoom === .5 ? null : wideOption, true);
@@ -934,8 +998,6 @@ const RediCamera = (() => {
           treeUI(); control('trees').focus();
           message(name === 'auto' ? L('Frame the whole tree','خلّي الشجرة كلها في الكادر') : '');
           break;
-        case 'party':
-          holiday = !holiday; root.classList.toggle('event',holiday); control(name).setAttribute('aria-pressed', String(holiday)); break;
         case 'timer':
           delay = delay === 0 ? 3 : delay === 3 ? 10 : 0;
           control(name).textContent = delay ? delay+'s' : '◷';
@@ -976,6 +1038,7 @@ const RediCamera = (() => {
     shutter.oncontextmenu = e => e.preventDefault();
     shutter.onpointerdown = e => {
       if (!e.isPrimary || e.button !== 0 || shutter.disabled) return;
+      if(smileUntil){smileUntil=0;message('');}
       press = e.pointerId; shutter.setPointerCapture(press);
       if (state !== 'live' || delay || video || !canRecord) return;
       held = setTimeout(() => {
@@ -1023,7 +1086,7 @@ const RediCamera = (() => {
       };
     }
     canvas.onpointerdown = e => {
-      if (!list.hidden || !santaList.hidden || !hatList.hidden) { treeMenu(false); return; }
+      if (!list.hidden || !santaList.hidden || !hatList.hidden || !frameList.hidden) { treeMenu(false); return; }
       if (points.size >= 2) return;
       const r = imageBounds();
       if (e.clientX < r.left || e.clientX > r.left + r.width || e.clientY < r.top || e.clientY > r.top + r.height) return;
@@ -1084,8 +1147,8 @@ const RediCamera = (() => {
     };
     if (partyLink) {
       mode('error');
-      find('h2').textContent = 'KW RED ✦ Christmas 2026';
-      find('.problem p').textContent = L('Tap for a photo or hold for silent video. Choose Video to turn on your mic.', 'دوس للصورة أو دوس مطوّل لفيديو صامت. اختار فيديو علشان تشغّل المايك.');
+      find('h2').textContent = 'KW RED ✦ 2026 / 2027';
+      find('.problem p').textContent = L('Pick a frame and a 3D hat. Tap for a photo or hold for silent video.', 'اختار إطار وطاقية 3D. دوس للصورة أو دوس مطوّل لفيديو صامت.');
       control('retry').textContent = L('Open selfie camera','افتح كاميرا السيلفي');
     } else if (treeLink) {
       mode('error');

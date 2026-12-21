@@ -1,7 +1,7 @@
 // Santa is rendered to a small transparent 3D surface. The final camera
 // canvas composites the tree, Santa, the real foreground and KWREDi, with people in front.
 'use strict';
-function makeNoelEffect() {
+function makeNoelEffect(art) {
   const sample=document.createElement('canvas'), mask=document.createElement('canvas');
   const read=sample.getContext('2d',{willReadFrequently:true}), matte=mask.getContext('2d');
   const layer=document.createElement('canvas'), compose=layer.getContext('2d');
@@ -123,6 +123,7 @@ function makeNoelEffect() {
     seen=now;
   }
   function reset() {
+    hats3D?.dispose();hats3D=null;requested=false;
     stopFaces();
     placement=null; lastHands=missing=0; raised=0; reacted=false; guests=[]; sideSince=0; seen=undefined; pending=''; hats=false; automatic='wave';
     epoch++; serial++; thrown=-Infinity; trick=''; sheets.clear(); slow=previous=0; sheet=null; mode='off'; person=manual=image=null;
@@ -354,6 +355,16 @@ function makeNoelEffect() {
     }
     return c;
   }
+  let hats3D,requested=false;
+  function loadHats(){
+    if(requested)return;
+    requested=true;
+    const token=epoch;
+    import('./millinery.js?v=34').then(({createHats})=>{
+      if(token===epoch && hats)hats3D=createHats(art);
+      else if(token===epoch)requested=false;
+    }).catch(()=>{ /* Keep the canvas designs on WebGL-limited devices. */ });
+  }
   let faceJob,available=false,nextFace=0,tracks=[],style='classic',sequence=0,faceFailed=false;
   function stopFaces(){
     faceJob?.terminate();faceJob=null;available=false;tracks=[];nextFace=sequence=0;faceFailed=false;
@@ -366,7 +377,7 @@ function makeNoelEffect() {
       const q=old.length && distance(old[0])<p.width*.6?old.shift():null;
       if(q){
         const rate=distance(q)>.07*p.width?.84:.48;
-        for(const key of ['x','y','width','roll'])p[key]=q[key]+(p[key]-q[key])*rate;
+        for(const key of ['x','y','width','roll','yaw','pitch'])p[key]=q[key]+(p[key]-q[key])*rate;
       }
       p.time=now;p.slot=q?.slot??sequence++;
       p.flip=q?.flip??p.x>.67;
@@ -383,7 +394,7 @@ function makeNoelEffect() {
     if(faceFailed)return;
     if(!faceJob){
       try{
-        const job=faceJob=new Worker('santa/faces.js?v=33');
+        const job=faceJob=new Worker('santa/faces.js?v=34');
         const fail=()=>{if(job===faceJob){stopFaces();faceFailed=true;}};
         job.onerror=fail;
         job.onmessage=({data})=>{
@@ -466,8 +477,12 @@ function makeNoelEffect() {
     for(const p of heads){
       const size=p.width*w, k=size*1.17/380;
       const vertical=clamp((p.y*h-3)/300,k*.68,k);
-      g.save();g.translate(p.x*w,p.y*h);g.rotate(p.roll);g.scale(p.flip?-k:k,vertical);
-      g.drawImage(design(style==='mix'?styles[p.slot%styles.length]:style),-230,-315);
+      const name=style==='mix'?styles[p.slot%styles.length]:style;
+      g.save();g.translate(p.x*w,p.y*h);g.rotate(p.roll);g.scale(p.flip?-1:1,1);
+      let rendered=false;
+      try{rendered=hats3D?.draw(g,p,name,now,size,size*vertical/k);}
+      catch{hats3D?.dispose();hats3D=null;}
+      if(!rendered){g.scale(k,vertical);g.drawImage(design(name),-230,-315);}
       g.restore();
       const t=(now-p.when)/1050;
       if(!p.burst || t>=1 || matchMedia('(prefers-reduced-motion: reduce)').matches)continue;
@@ -485,6 +500,7 @@ function makeNoelEffect() {
   }
   function toggleHats(value) {
     hats=value;
+    if(value)loadHats();
     if(!value)stopFaces();
     if(hats && !worker && !failed)track();
     if(!hats && mode==='off')reset();
@@ -642,6 +658,7 @@ function makeNoelEffect() {
     get hats(){return hats;},
     get layout(){return layout();},
     setStyle(name){style=name;toggleHats(true);},
+    get smiling(){return tracks.some(p=>performance.now()-p.time<230 && p.reaction==='hearts' && p.burst==='hearts');},
     get needsSpace(){return tracks.some(p=>performance.now()-p.time<420 && p.y*sample.height<p.width*sample.width*.65);},
     get basicHats(){return faceFailed;},
     get hatStyle(){return style;},
