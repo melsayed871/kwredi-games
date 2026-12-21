@@ -114,6 +114,9 @@ const RediCamera = (() => {
           <button data-cam="trees" aria-expanded="false" aria-controls="tree-list">${icon('trees')}<span></span></button>
           <button data-cam="santa" aria-expanded="false" aria-controls="santa-list">${icon('santa')}<span>${L('Santa','بابا نويل')}</span></button>
           </div>
+          <div class="effect-list" id="hat-list" hidden>
+            ${[['classic','Santa','بابا نويل'],['berry','Pink bow','فيونكة'],['elf','Elf','إلف'],['deer','Reindeer','غزال'],['gold','Gold crown','تاج دهبي'],['ice','Ice crown','تاج تلج'],['mix','Mix it up','تشكيلة'],['off','Hats off','من غير']].map(([id,en,ar])=>`<button data-cam="hat-${id}">${L(en,ar)}</button>`).join('')}
+          </div>
           <div class="effect-list" id="santa-list" hidden>
             <button data-cam="smart">${L('Auto','تلقائي')}</button>
             <button data-cam="behind">${L('Behind','وراكم')}</button>
@@ -195,7 +198,7 @@ const RediCamera = (() => {
     let audio, sounds = false, music = false, loadingSound = '';
     const badge = find('.lock');
     const trees = makeTreeScene(), list = find('#tree-list'), treeLabel = find('[data-cam=trees] span');
-    const santa=makeNoelEffect(), santaList=find('#santa-list');
+    const hatList=find('#hat-list'), santa=makeNoelEffect(), santaList=find('#santa-list');
     function santaMenu(show) {
       santaList.hidden=!show;
       control('santa').setAttribute('aria-expanded', String(show));
@@ -217,6 +220,7 @@ const RediCamera = (() => {
     treeStatus.setAttribute('role', 'status');
     badge.after(treeStatus);
     function treeMenu(show) {
+      hatList.hidden=true;
       santaMenu(false);
       list.hidden = !show;
       control('trees').setAttribute('aria-expanded', String(show));
@@ -238,6 +242,8 @@ const RediCamera = (() => {
         : trees.weak && source === feed ? L('Hold still · No tracking','ثبّت الموبايل · بدون تتبّع')
         : santa.loading ? L('Loading Santa…','بنجهّز بابا نويل…')
         : checking() ? L('Checking for people…','بندور على الأشخاص…')
+        : santa.hats && santa.needsSpace ? L('Leave more room above your head','سيب مساحة فوق راسك')
+        : santa.hats && santa.basicHats && santa.hasEyes ? L('Basic hats · Expressions unavailable','طواقي عادية · التعبيرات مش متاحة')
         : santa.hats && !santa.hasEyes ? (santa.status==='fallback'?L('Hats need face tracking · Retry online','الطاقية محتاجة تتبّع الوجه · جرّب بالإنترنت'):L('Look at the camera for hats','بص للكاميرا عشان الطاقية'))
         : santa.mode==='sit' && santa.guest && Math.max(santa.guest.lo,1-santa.guest.hi)<.21 ? L('Frame a little wider for the seat','وسّع الكادر شوية عشان الكرسي')
         : santa.mode==='behind' && santa.status==='search' ? L('Step into view for Behind','ادخلوا في الكادر')
@@ -858,12 +864,27 @@ const RediCamera = (() => {
       }
       if (name === 'pick') { picker.click(); return; }
       if (state !== 'live' && state !== 'recording') return;
+      if(name==='selfie-hat'||name==='hats'){
+        const open=hatList.hidden;
+        treeMenu(false);hatList.hidden=!open;
+        for(const item of hatList.children)item.setAttribute('aria-pressed',String(item.dataset.cam==='hat-'+(santa.hats?santa.hatStyle:'off')));
+        return;
+      }
+      if(name?.startsWith('hat-')){
+        treeMenu(false);
+        if(name==='hat-off'){santa.toggleHats(false);message('');}
+        else {
+          santa.setStyle(name.slice(4));
+          message(L('Smile for hearts · Wink for stars · Open wide for snow','ابتسم للقلوب · اغمز للنجوم · افتح بقك للتلج'),3600);
+        }
+        treeUI();return;
+      }
       if (name === 'santa') {
         const show=santaList.hidden;
         treeMenu(false); santaMenu(show); return;
       }
       if (name === 'trees') { treeMenu(list.hidden); return; }
-      if (!list.hidden || !santaList.hidden) treeMenu(false);
+      if (!list.hidden || !santaList.hidden || !hatList.hidden) treeMenu(false);
       switch (name) {
         case 'lens':
           if (!lens.hidden && !lens.disabled) startCamera(baseZoom === .5 ? null : wideOption, true);
@@ -892,12 +913,8 @@ const RediCamera = (() => {
             });
           }
           break;
-        case 'selfie-hat':
-          santa.toggleHats(!santa.hats);treeUI();message('');
-          break;
-        case 'hats': case 'redi':
-          if(name==='hats') santa.toggleHats(!santa.hats);
-          else {showRedi=!showRedi;if(!showRedi)unpin();}
+        case 'redi':
+          showRedi=!showRedi;if(!showRedi)unpin();
           santaMenu(true); treeUI(); message('');
           break;
         case 'smart': case 'behind': case 'beside': case 'sit':
@@ -1006,7 +1023,7 @@ const RediCamera = (() => {
       };
     }
     canvas.onpointerdown = e => {
-      if (!list.hidden || !santaList.hidden) { treeMenu(false); return; }
+      if (!list.hidden || !santaList.hidden || !hatList.hidden) { treeMenu(false); return; }
       if (points.size >= 2) return;
       const r = imageBounds();
       if (e.clientX < r.left || e.clientX > r.left + r.width || e.clientY < r.top || e.clientY > r.top + r.height) return;

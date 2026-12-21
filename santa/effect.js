@@ -123,6 +123,7 @@ function makeNoelEffect() {
     seen=now;
   }
   function reset() {
+    stopFaces();
     placement=null; lastHands=missing=0; raised=0; reacted=false; guests=[]; sideSince=0; seen=undefined; pending=''; hats=false; automatic='wave';
     epoch++; serial++; thrown=-Infinity; trick=''; sheets.clear(); slow=previous=0; sheet=null; mode='off'; person=manual=image=null;
     worker?.terminate(); worker=null; checked=prepared=false; ready=loading=stillDone=failed=false;
@@ -183,6 +184,7 @@ function makeNoelEffect() {
   }
   function capture(canvas,now,still,trees) {
     prepared=false;
+    if(hats)scanFaces(canvas,now);
     if(mode==='off' && !trees && !hats) return;
     if(!worker && !failed) track();
     if(manual && !still && manual.pin && manual.pin(canvas,manual)==='weak') manual.pin=null;
@@ -352,24 +354,138 @@ function makeNoelEffect() {
     }
     return c;
   }
-  function hatsOnGuests(g) {
-    if(!hats || !guests.length)return;
+  let faceJob,available=false,nextFace=0,tracks=[],style='classic',sequence=0,faceFailed=false;
+  function stopFaces(){
+    faceJob?.terminate();faceJob=null;available=false;tracks=[];nextFace=sequence=0;faceFailed=false;
+  }
+  function follow(faces,now,aspect){
+    const old=tracks.filter(q=>now-q.time<400);
+    tracks=faces.sort((a,b)=>a.x-b.x).map(p=>{
+      const distance=q=>Math.hypot(p.eyeX-q.eyeX,(p.eyeY-q.eyeY)*aspect);
+      old.sort((a,b)=>distance(a)-distance(b));
+      const q=old.length && distance(old[0])<p.width*.6?old.shift():null;
+      if(q){
+        const rate=distance(q)>.07*p.width?.84:.48;
+        for(const key of ['x','y','width','roll'])p[key]=q[key]+(p[key]-q[key])*rate;
+      }
+      p.time=now;p.slot=q?.slot??sequence++;
+      p.flip=q?.flip??p.x>.67;
+      p.burst=q?.burst;p.when=q?.when??-Infinity;
+      const active=p.reaction && (p.reaction==='wink'||q?.reaction===p.reaction);
+      if(!p.reaction)p.armed=true;
+      else if(active && q?.armed!==false && now-p.when>1100){
+        p.burst=p.reaction;p.when=now;p.armed=false;
+      }else p.armed=q?.armed;
+      return p;
+    });
+  }
+  function scanFaces(canvas,now){
+    if(faceFailed)return;
+    if(!faceJob){
+      try{
+        const job=faceJob=new Worker('santa/faces.js?v=33');
+        const fail=()=>{if(job===faceJob){stopFaces();faceFailed=true;}};
+        job.onerror=fail;
+        job.onmessage=({data})=>{
+          if(job!==faceJob)return;
+          if(data.failed){fail();return;}
+          available=true;
+          if(data.faces)follow(data.faces,performance.now(),canvas.height/canvas.width);
+        };
+      }catch{faceFailed=true;}
+    }
+    if(!available||now<nextFace)return;
+    available=false;nextFace=now+(tracks.length>2?115:74);
+    const k=576/Math.max(canvas.width,canvas.height);
+    sample.width=8*Math.round(canvas.width*k/8);sample.height=8*Math.round(canvas.height*k/8);
+    read.drawImage(canvas,0,0,sample.width,sample.height);
+    const frame=read.getImageData(0,0,sample.width,sample.height);
+    faceJob.postMessage(frame,[frame.data.buffer]);
+  }
+  const styles=['classic','berry','elf','deer','gold','ice'];
+  const designs=new Map();
+  function design(name){
+    if(designs.has(name))return designs.get(name);
     if(!cap)cap=makeCap();
-    const {width:w,height:h}=g.canvas;
-    for(const p of guests){
-      const eyes=p.eyes;
-      if(!eyes || eyes.span<.006 || p.time<seen-150) continue;
-      const span=clamp(eyes.span,p.width*.12,p.width*.25)*w;
-      const k=span/111;
-      g.save();g.translate(eyes.x*w,eyes.y*h);g.rotate(eyes.roll);
-      g.translate(0,-span*.77);
-      g.scale(eyes.x>.75?-k:k,k);
-      g.drawImage(cap,-230,-315);
+    const c=document.createElement('canvas');c.width=580;c.height=430;
+    const g=c.getContext('2d');
+    const shape=(path,color)=>{g.fillStyle=color;g.fill(new Path2D(path));};
+    const satin=(...colors)=>{
+      const grad=g.createLinearGradient(40,0,420,0);
+      colors.forEach((color,i)=>grad.addColorStop(i/(colors.length-1),color));return grad;
+    };
+    const gold=satin('#b86c0c','#fff6ad','#f6b725','#fff5a7','#b86409');
+    const pink=satin('#8a0950','#ff87bb','#ec2171','#ffc9e6','#bc1154');
+    const pearl=satin('#90cfff','#fff','#79c1f6','#f7ffff','#a089fc');
+    if(name==='classic'||name==='berry'){
+      if(name==='berry')g.filter='hue-rotate(-30deg) brightness(1.14)';
+      g.drawImage(cap,0,0);g.filter='none';
+      if(name==='berry'){
+        shape('M123 244 Q20 142 31 232 Q26 320 122 263 Q202 321 205 222 Q205 161 123 244Z',pink);
+        shape('M98 238 Q120 214 145 238 L145 263 Q120 279 98 263Z',gold);
+      }
+    } else if(name==='deer'){
+      for(const side of [false,true]){
+        g.save();if(side){g.translate(460,0);g.scale(-1,1);}
+        g.lineCap='round';g.lineJoin='round';
+        const antler=new Path2D('M138 261 Q73 162 112 42 M98 155 Q48 138 39 82 M98 115 Q149 100 150 67');
+        for(const [size,color] of [[31,'#612418'],[21,'#bc6235'],[7,'#f1af6c']]){
+          g.lineWidth=size;g.strokeStyle=color;g.stroke(antler);g.translate(-2,0);
+        }
+        shape('M130 275 Q41 278 12 193 Q107 184 130 275','#964329');
+        shape('M109 258 Q62 248 37 212 Q89 209 109 258','#ffb2a1');g.restore();
+      }
+      shape('M43 321 Q91 157 230 165 Q369 157 417 321 Q225 111 43 321', '#b10821');
+      g.lineWidth=24;g.strokeStyle='#cc163a';g.stroke(new Path2D('M47 310 Q231 112 413 310'));
+    } else if(name==='elf'){
+      shape('M48 293 Q18 66 295 22 Q232 93 406 298Z',satin('#014a42','#27cc83','#087357','#01342b'));
+      shape('M44 324 L29 192 L123 257 L156 178 L222 245 L297 172 L325 249 L419 189 L418 322 Q231 277 44 324',satin('#870019','#ff4343','#9b001c'));
+      g.fillStyle=gold;g.beginPath();g.arc(292,34,32,0,Math.PI*2);g.fill();
+    } else {
+      shape('M49 322 L16 112 L128 208 L139 88 L191 168 L230 18 L269 168 L321 88 L332 208 L444 112 L411 322 Q230 287 49 322Z',name==='ice'?pearl:gold);
+      shape('M47 280 Q230 245 413 280 L411 305 Q230 271 49 305Z','#ffffff99');
+      for(const x of [104,168,230,292,356]){
+        g.save();g.translate(x,225+Math.abs(x-230)*.18);g.scale(x===230?1.4:1,1);
+        shape('M0 -32 L20 0 L0 32 L-20 0Z',name==='ice'?'#6651db':'#aa0024');
+        shape('M0 -32 L20 0 L0 0Z','#fff9');g.restore();
+      }
+    }
+    designs.set(name,c);return c;
+  }
+  function hatsOnGuests(g) {
+    if(!hats)return;
+    const {width:w,height:h}=g.canvas,now=performance.now();
+    const heads=tracks.filter(p=>now-p.time<420);
+    // Keep an eye-based fallback for small faces missed by the dense model.
+    guests.forEach((p,i)=>{
+      const e=p.eyes;
+      if(!e || e.span<.006 || p.time<seen-150 || heads.some(q=>Math.hypot(q.eyeX-e.x,(q.eyeY-e.y)*h/w)<Math.max(q.width*.65,e.span*1.6)))return;
+      heads.push({eyeX:e.x,eyeY:e.y,x:e.x+Math.sin(e.roll)*e.span*.86,y:e.y-Math.cos(e.roll)*e.span*.86*w/h,
+        width:clamp(e.span*2.47,p.width*.34,p.width*.66),roll:e.roll,flip:e.x>.67,slot:i});
+    });
+    for(const p of heads){
+      const size=p.width*w, k=size*1.17/380;
+      const vertical=clamp((p.y*h-3)/300,k*.68,k);
+      g.save();g.translate(p.x*w,p.y*h);g.rotate(p.roll);g.scale(p.flip?-k:k,vertical);
+      g.drawImage(design(style==='mix'?styles[p.slot%styles.length]:style),-230,-315);
+      g.restore();
+      const t=(now-p.when)/1050;
+      if(!p.burst || t>=1 || matchMedia('(prefers-reduced-motion: reduce)').matches)continue;
+      g.save();g.globalAlpha=Math.min(1,(1-t)*3);g.textAlign='center';
+      g.font='bold '+Math.max(12,size*.18)+'px system-ui';
+      g.fillStyle=p.burst==='hearts'?'#ff3970':p.burst==='wink'?'#ffe368':'#e3f9ff';
+      g.shadowColor='#54153b';g.shadowBlur=3;
+      for(let i=0;i<8;i++){
+        const x=p.eyeX*w+(i%2?1:-1)*size*(.55+.38*t+.08*Math.sin(i+t*7));
+        const y=p.eyeY*h+size*((i>>1)*.24+(p.burst==='snow'?t-.9:-t));
+        g.fillText(p.burst==='hearts'?'♥':p.burst==='wink'?'✦':'❄',x,y);
+      }
       g.restore();
     }
   }
   function toggleHats(value) {
     hats=value;
+    if(!value)stopFaces();
     if(hats && !worker && !failed)track();
     if(!hats && mode==='off')reset();
   }
@@ -525,7 +641,11 @@ function makeNoelEffect() {
     perform,foreground,toggleHats,
     get hats(){return hats;},
     get layout(){return layout();},
-    get hasEyes(){return guests.some(p=>p.eyes);},
+    setStyle(name){style=name;toggleHats(true);},
+    get needsSpace(){return tracks.some(p=>performance.now()-p.time<420 && p.y*sample.height<p.width*sample.width*.65);},
+    get basicHats(){return faceFailed;},
+    get hatStyle(){return style;},
+    get hasEyes(){return tracks.some(p=>performance.now()-p.time<420)||guests.some(p=>p.eyes);},
     get guest(){return person;},
     get detecting(){return !!worker && !checked && performance.now()-jobStart<4000;},
     get protected(){return !!(person || manual);},

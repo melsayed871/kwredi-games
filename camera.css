@@ -243,3 +243,16 @@
   #redi-camera.event .tricks {bottom:62px}
   #redi-camera.event.has-tricks .notice {bottom:116px}
 }
+#redi-camera #hat-list {max-height:calc(100dvh - 230px);overflow:auto;touch-action:pan-y;z-index:4}
+#redi-camera #hat-list button {touch-action:pan-y}
+#redi-camera #hat-list button::before {content:"";width:13px;height:13px;border-radius:50%;margin-inline-end:7px;background:var(--swatch,#d61536);box-shadow:0 0 0 2px #fff9}
+#redi-camera #hat-list [data-cam=hat-berry] {--swatch:#f36bb5}
+#redi-camera #hat-list [data-cam=hat-elf] {--swatch:#00885e}
+#redi-camera #hat-list [data-cam=hat-deer] {--swatch:#be7a41}
+#redi-camera #hat-list [data-cam=hat-gold] {--swatch:#ffb300}
+#redi-camera #hat-list [data-cam=hat-ice] {--swatch:#89dfff}
+#redi-camera #hat-list [data-cam=hat-mix] {--swatch:conic-gradient(red,gold,teal,pink,red)}
+#redi-camera #hat-list [data-cam=hat-off] {--swatch:#262632}
+@media (orientation:landscape) {
+ #redi-camera #hat-list {max-height:calc(100dvh - 20px);left:86px;width:min(54vw,345px)}
+}
