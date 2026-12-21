@@ -12,7 +12,7 @@ async function run(engine) {
   const browser=await engine.launch();
   try {
     const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true,serviceWorkers:'block'});
-    page.setDefaultTimeout(9000);
+    page.setDefaultTimeout(18000);
     if(process.env.DEBUG) page.on('console',m=>console.log(m.text().slice(0,140)));
     const errors=[];
     page.on('pageerror',e=>{console.log(e); errors.push(e.message);});
@@ -75,7 +75,15 @@ async function run(engine) {
           await tap(name); await page.waitForSelector('[data-cam='+name+'][aria-pressed=true]');
         }
         await tap('shutter'); await state('recording');
-        if(process.env.CHECK_SANTA) await tap('gift');
+        if(process.env.CHECK_SANTA) {
+          for (const trick of ['dance','snow','hearts','gift']){
+            await tap(trick);
+            await page.waitForSelector('.tricks[data-playing='+trick+']');
+            await page.waitForTimeout(360);
+          }
+          await tap('lights');
+          assert.equal(await page.locator('[data-cam=lights]').textContent(),'Gold');
+        }
         await page.evaluate(async()=>{
           for(let i=0;i<66;i++){
             window.pan=64*Math.sin(i*Math.PI/33);
@@ -121,7 +129,40 @@ async function run(engine) {
       await page.waitForFunction(()=>document.querySelector('[data-cam=santa].detected') && !document.querySelector('.tree-status').textContent);
       await page.waitForTimeout(1400);
       await page.screenshot({path:out+'/'+engine.name()+'-guest.png'});
+      // The real guest must remain in front of Santa's sleeve and hand.
+      // Flash a solid colour behind them in a separate overlay test.
+      const masked=await page.evaluate(async()=>{
+        const c=document.createElement('canvas'),g=c.getContext('2d',{willReadFrequently:true});
+        c.width=480; c.height=320;
+        const img=new Image(); img.src='/fixture4'; await img.decode();
+        const effect=makeNoelEffect();
+        try{
+          for(let i=0;i<75 && !effect.guest;i++){
+            g.drawImage(img,0,0,c.width,c.height);
+            effect.capture(c,performance.now(),false,true);
+            await new Promise(r=>setTimeout(r,90));
+          }
+          if(!effect.guest) return [];
+          const x=Math.round(effect.guest.x*c.width),y=Math.round(effect.guest.y*c.height)+18;
+          const results=[];
+          for(const pose of ['off','hug','manual']){
+            if(pose==='hug') await effect.select(pose);
+            if(pose==='manual')effect.tap(.5,.49);
+            g.drawImage(img,0,0,c.width,c.height);
+            effect.capture(c,performance.now(),false,true);
+            const before=g.getImageData(x,y,1,1).data;
+            g.fillStyle='#00ff00';g.fillRect(x,y,1,1);
+            effect.draw(g,performance.now(),{id:3,x:155,base:300,height:240});
+            const after=g.getImageData(x,y,1,1).data;
+            results.push(before.every((v,i)=>Math.abs(v-after[i])<=4));
+          }
+          return results;
+        } finally{effect.reset();}
+      });
+      assert.deepEqual(masked,[true,true,true]);
       await page.touchscreen.tap(195,335);
+      await page.waitForTimeout(300);
+      await page.screenshot({path:out+'/'+engine.name()+'-manual.png'});
       await tap('plus');await tap('minus');
       await tap('shutter');await state('review');
     }

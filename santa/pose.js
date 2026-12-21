@@ -17,13 +17,24 @@ async function init() {
     try {
       detector.detectForVideo(data,performance.now(),result=>{
         const body=result.landmarks[0], mask=result.segmentationMasks?.[0];
-        if (!body || Math.min(body[11].visibility,body[12].visibility)<.45 || !mask) {
+        if (!body || Math.min(body[11].visibility,body[12].visibility)<.27 || !mask) {
           self.postMessage({empty:true});return;
         }
         const probs=mask.getAsFloat32Array();
         const alpha=new Uint8ClampedArray(probs.length*4);
-        for(let i=0;i<probs.length;i++) alpha[4*i+3]=(probs[i]-.26)*535;
-        self.postMessage({left:body[11],right:body[12],mask:new ImageData(alpha,mask.width,mask.height)},[alpha.buffer]);
+        // A slightly expanded, feathered edge protects hair and clothing
+        // from bright points between detections, including backlit guests.
+        const w=mask.width;
+        for(let i=0;i<probs.length;i++){
+          let p=probs[i];
+          if(p<.6 && i>2*w && i<probs.length-2*w && i%w>1 && i%w<w-2){
+            p=Math.max(p,probs[i-2],probs[i+2],probs[i-2*w],probs[i+2*w],
+              probs[i-w-1],probs[i-w+1],probs[i+w-1],probs[i+w+1]);
+          }
+          alpha[4*i+3]=(p-.13)*710;
+        }
+        const feet=body[29].y>body[30].y?body[29]:body[30];
+        self.postMessage({left:body[11],right:body[12],nose:body[0],feet,mask:new ImageData(alpha,mask.width,mask.height)},[alpha.buffer]);
       });
     } catch { self.postMessage({failed:true}); }
   };

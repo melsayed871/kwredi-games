@@ -131,6 +131,12 @@ export async function createNoel(resolution=640) {
     const throwUp=gift?clamp((clock-.31)/.42)*clamp((1.6-clock)/.6):0;
     const windup=gift?sin(pi*clamp(clock/.55)):0;
     present.visible=gift && clock<1.27;
+    const dance=mode==='dance', magic=mode==='snow', love=mode==='hearts';
+    const phase=clamp(t/3.2);
+    const envelope=sin(pi*phase);
+    const groove=dance?sin(phase*8*pi)*envelope:0;
+    const liftUp=magic?clamp((phase-.06)*4)*clamp((1-phase)*3):0;
+    const kiss=love?clamp(phase*5)*clamp((.53-phase)*6):0;
     const greeting=mode==='wave', hug=mode==='hug';
     const wave=greeting ? clamp(2.3-Math.abs((t%5)-1.45)*1.5) : mode==='giant'?.85:0;
     const reach=hug?1:greeting?1-wave:0;
@@ -143,6 +149,18 @@ export async function createNoel(resolution=640) {
     body.rotation.x=mode==='hit'?-recoil*.34:sin(t*2)*.012;
     body.rotation.z=hug?-.046:sin(t*1.5)*.014;
     head.rotation.set(.02*sin(t*2.5),-.08*reach+.055*sin(t*1.6),-.09*reach+.03*cos(t*2));
+    // A planted step and alternating arms, a two-handed snow spell,
+    // and a kiss blown from the glove to the camera.
+    hips.position.x=groove*4;
+    if(dance){
+      hips.position.y-=3*groove*groove;
+      body.rotation.z=groove*.15;
+      body.rotation.y=groove*.18;
+      head.rotation.z=-groove*.22;
+      head.rotation.x=.08*sin(phase*16*pi)*envelope;
+    }
+    if(magic)head.rotation.x=-liftUp*.27;
+    if(love)head.rotation.set(.1*kiss,-.12*kiss,.14*envelope);
     if(gift){
       head.rotation.x=-throwUp*.24;
       head.rotation.y=.24*throwUp;
@@ -155,7 +173,14 @@ export async function createNoel(resolution=640) {
       upper.rotation.set((running?.83:.42)*stride*s-.18+invite*.1,0,s*(.28+lift*(mode==='giant'?.65:1.02)+invite*1.16));
       fore.rotation.set(-.38+.23*lift+.3*invite-(mode==='primary-attack'?recoil:0),0,
         s*(lift*((mode==='giant'?2.14:1.47)+.32*sin(t*7))+invite*(wrap?.54:.14)));
-      hand.position.z=wrap?9:0; hand.rotation.set(.04,0,s*(lift*.41*sin(t*7)-(wrap?2.46:.16*invite)));
+      hand.rotation.set(.04,0,s*(lift*.41*sin(t*7)-.16*invite));
+      // Bend the forearm away from the lens and rest the wrist behind the
+      // guest's back. The hand stays attached to the elbow at its bind length.
+      if(wrap) {
+        upper.rotation.set(.12,.21,1.46);
+        fore.rotation.set(1.38,0,.06);
+        hand.rotation.set(.23,-.25,-.08);
+      }
       if(gift && s>0) {
         upper.rotation.set(-.34,0,.73+.46*throwUp-.15*windup);
         fore.rotation.set(-.23,0,1.22+.18*throwUp-.35*windup);
@@ -163,6 +188,24 @@ export async function createNoel(resolution=640) {
       }
       leg.rotation.x=-s*stride*(running?.75:.45);
       knee.rotation.x=Math.max(0,-stride*s)*(running?1.1:.53);
+      leg.rotation.z=-.075*groove;
+      if(dance){
+        const push=Math.max(0,groove*s);
+        upper.rotation.set(-.4,0,s*(.36+envelope*.72+.64*groove*s));
+        fore.rotation.set(-.55,0,s*(1+.72*groove*s));
+        leg.rotation.x=-.38*push;
+        knee.rotation.x=.51*push;
+      }
+      if(magic){
+        upper.rotation.set(-.3,0,s*(.32+1.32*liftUp));
+        fore.rotation.set(-.34,0,s*(.34+1.01*liftUp+.18*sin(t*8)*envelope));
+        hand.rotation.z=s*.22*sin(t*10)*envelope;
+      }
+      if(love && s>0){
+        upper.rotation.set(-.6-kiss,0,.32+.67*envelope-.8*kiss);
+        fore.rotation.set(-.48-.8*kiss,-.65*kiss,.92*envelope+1.35*kiss);
+        hand.rotation.z=-.38*envelope;
+      }
       foot.rotation.y=s*.18;
     }
     if(present.visible){

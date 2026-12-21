@@ -96,47 +96,82 @@
 #redi-camera .mic-status { padding: 8px; border-radius: 20px; background: var(--glass); display: flex; gap: 5px; justify-self: end }
 #redi-camera .mic-status svg { width: 17px; height: 17px }
 #redi-camera:lang(ar) .audio-controls button { font-size: 11px }
+/* Keep the shutter and the camera crop fixed while the action row replaces
+   the mode selector. Menus sit above the controls and never enter the video. */
 #redi-camera .tree-controls {
-  position: absolute; left: max(12px,env(safe-area-inset-left)); top: 50%; transform: translateY(-50%);
-  z-index: 1; display: flex; gap: 6px; align-items: center; direction: ltr;
+  position:absolute; z-index:3; pointer-events:none; inset-inline:0;
+  bottom:calc(102px + env(safe-area-inset-bottom)); direction:ltr;
+}
+#redi-camera .effect-triggers {
+  display:flex; justify-content:space-between; align-items:center; width:min(100%,470px);
+  margin:auto; padding:0 12px;
 }
 #redi-camera .effect-triggers button {
-  flex-direction: column; font-size: 12px; border-radius: 16px; padding: 6px 8px;
-  color: #fff4cf; box-shadow: inset 0 0 0 1px #ffffff45;
+  pointer-events:auto; flex-direction:column; padding:2px 7px; font-size:12px;
+  height:46px; min-width:56px; border-radius:15px; background:#292938;
 }
-#redi-camera .effect-triggers button svg { color: #78fac9 }
-#redi-camera .effect-triggers button.detected { background: #005039; color: white }
-#redi-camera .effect-list { display: grid; background: #171724ef; padding: 6px; border-radius: 20px; box-shadow: 0 5px 20px #0005 }
-#redi-camera .effect-list button { font-size: 14px; padding: 0 14px; background: transparent }
-#redi-camera .effect-list button[aria-pressed=true] { background: var(--gold) }
-#redi-camera:lang(ar) .effect-list { direction: rtl }
+#redi-camera .effect-triggers svg { width:21px; height:21px; color:#78fac9 }
+#redi-camera .effect-triggers button.detected { background:#005039 }
+#redi-camera [data-cam=santa] svg { color:#ffcc98 }
+#redi-camera [data-cam=santa].detected { background:#a60720 }
+#redi-camera .effect-list {
+  position:absolute; bottom:56px; left:50%; transform:translateX(-50%); display:grid;
+  grid-template-columns:repeat(2,1fr); gap:6px; width:min(92vw,370px); background:#171724fa;
+  padding:10px; border-radius:22px; box-shadow:0 5px 20px #0005; pointer-events:auto;
+}
+#redi-camera .effect-list button { font-size:14px; padding:0 6px; background:#333344; border-radius:14px }
+#redi-camera .effect-list button[aria-pressed=true] { background:var(--gold) }
+#redi-camera #tree-list button:first-child { grid-column:span 2 }
+#redi-camera:lang(ar) .effect-list { direction:rtl }
 #redi-camera .tree-status:not(:empty) {
-  position: absolute; top: calc(66px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
-  pointer-events: none; background: var(--glass); color: var(--gold); width: max-content;
-  max-width: 86%; border-radius: 18px; padding: 7px 12px; font-size: 14px;
+  position:absolute; top:calc(66px + env(safe-area-inset-top)); left:50%; transform:translateX(-50%);
+  pointer-events:none; background:var(--glass); color:var(--gold); width:max-content;
+  max-width:86%; text-align:center; border-radius:18px; padding:7px 12px; font-size:14px;
 }
-
-#redi-camera .effect-triggers { display: grid; gap: 8px }
-#redi-camera [data-cam=santa] svg { color: #ffcc98 }
-#redi-camera [data-cam=santa].detected { background: #a60720 }
-#redi-camera .effect-list { max-height: calc(100dvh - 122px); overflow-y: auto; touch-action: pan-y }
-#redi-camera .effect-list button { touch-action: pan-y }
-@media (orientation: portrait) {
-  #redi-camera .effect-list { max-height: calc(100dvh - 244px) }
+#redi-camera .tricks {
+  position:absolute; z-index:2; bottom:calc(166px + env(safe-area-inset-bottom));
+  left:50%; transform:translateX(-50%); display:flex; gap:5px; justify-content:center;
+  max-width:98%;
 }
-#redi-camera [data-cam=gift] {
-  position: absolute; left: max(12px,env(safe-area-inset-left)); top: calc(50% + 66px);
-  background: #ffdb71; color: #511c0d; flex-direction: column; font-size: 12px;
-  padding: 6px 8px; border-radius: 16px; box-shadow: 0 3px 0 #c97e23;
+#redi-camera .tricks button {
+  flex-direction:column; background:#151522db; border-radius:15px; font-size:12px;
+  height:46px; width:clamp(52px,17vw,78px); box-shadow:inset 0 0 0 1px #ffffff29;
 }
-#redi-camera[data-state=recording] [data-cam=gift] { top: 50%; transform: translateY(-50%) }
-@media (orientation: landscape) and (max-height: 370px) {
-  #redi-camera [data-cam=gift] { top: auto; bottom: 6px }
+#redi-camera .tricks svg { width:20px; height:20px; color:var(--gold) }
+#redi-camera [data-cam=snow] svg { color:#95e6ff }
+#redi-camera [data-cam=dance] svg { color:#85f8d7 }
+#redi-camera [data-cam=hearts] svg { color:#ff9aaa }
+#redi-camera .tricks[data-playing=gift] [data-cam=gift],
+#redi-camera .tricks[data-playing=hearts] [data-cam=hearts],
+#redi-camera .tricks[data-playing=dance] [data-cam=dance],
+#redi-camera .tricks[data-playing=snow] [data-cam=snow] { background:#973548; box-shadow:inset 0 0 0 2px #ffe394 }
+#redi-camera[data-state=recording] .tricks { bottom:calc(102px + env(safe-area-inset-bottom)) }
+#redi-camera[data-state=recording] .shoot::after { content:''; width:46px }
+#redi-camera.has-tricks[data-state=live] .notice { bottom:66px }
+#redi-camera .tools { gap:5px }
+#redi-camera .tools button { border-radius:16px }
+#redi-camera .tools::before {
+  content:attr(data-target); font-size:11px; padding:3px 5px; text-align:center;
+  color:var(--gold); background:var(--glass); border-radius:10px; pointer-events:none;
 }
-@media (orientation: portrait) and (min-height: 555px) {
-  #redi-camera .tree-controls { top: calc(76px + env(safe-area-inset-top)); transform: none; align-items: flex-start }
-  #redi-camera [data-cam=gift], #redi-camera[data-state=recording] [data-cam=gift] {
-    top: calc(198px + env(safe-area-inset-top)); transform: none;
+@media (orientation:portrait) {
+  #redi-camera .modes button { padding:0 13px; font-size:14px }
+  #redi-camera .effect-triggers { direction:ltr }
+  #redi-camera .tricks:has([data-cam=gift][hidden]) { left:14px; transform:none }
+}
+@media (orientation:portrait) and (max-width:375px) {
+  #redi-camera .modes button { padding:0 9px; font-size:13px }
+  #redi-camera .effect-triggers { padding:0 6px }
+}
+@media (orientation:landscape) {
+  #redi-camera .tree-controls { inset:50% auto auto max(10px,env(safe-area-inset-left)); transform:translateY(-50%) }
+  #redi-camera .effect-triggers { flex-direction:column; gap:6px; padding:0 }
+  #redi-camera .effect-triggers button { background:var(--glass) }
+  #redi-camera .effect-list { left:64px; bottom:50%; transform:translateY(50%); width:min(55vw,328px) }
+  #redi-camera .tricks,#redi-camera[data-state=recording] .tricks {
+    bottom:max(9px,env(safe-area-inset-bottom)); left:calc(50% - 66px - env(safe-area-inset-right)/2)
   }
-  #redi-camera[data-state=recording] [data-cam=gift] { top: calc(76px + env(safe-area-inset-top)) }
+  #redi-camera .tools { bottom:auto; top:50%; transform:translateY(-50%); grid-auto-flow:row }
+  #redi-camera .tools::before { display:none }
+  #redi-camera[data-state=recording] .shoot::after { height:46px }
 }

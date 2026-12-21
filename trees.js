@@ -7,20 +7,26 @@ function makeTreeScene() {
   const sample = document.createElement('canvas');
   const read = sample.getContext('2d', {willReadFrequently:true});
   let worker, unavailable=false, busy=false, next=0, hit, target, lost=0, start=0;
-  let choice='auto', taps=[], aspect=0;
+  let style=0,choice='auto', taps=[], aspect=0;
 
   function reset(mode='auto') {
     worker?.terminate();
-    worker=null; busy=false; next=0; hit=null; target=null; lost=0;
+    worker=null; unavailable=false; busy=false; next=0; hit=null; target=null; lost=0;
     choice=mode; taps=[];
   }
   function scan(canvas,now) {
     if (unavailable || busy || now<next) return;
     try {
       if (!worker) {
-        worker=new Worker('tree-match.js?v=24');
-        worker.onmessage=e=>{ hit=e.data; busy=false; };
-        worker.onerror=()=>{ unavailable=true; busy=false; worker.terminate(); };
+        const job=worker=new Worker('tree-match.js?v=27');
+        job.onmessage=e=>{
+          if(worker!==job)return;
+          hit=e.data;busy=false;
+        };
+        job.onerror=()=>{
+          if(worker!==job)return;
+          unavailable=true;busy=false;job.terminate();worker=null;
+        };
       }
       sample.width=Math.round(512*canvas.width/Math.max(canvas.width,canvas.height));
       sample.height=Math.round(512*canvas.height/Math.max(canvas.width,canvas.height));
@@ -31,7 +37,8 @@ function makeTreeScene() {
     } catch { unavailable=true; }
   }
   function anchor(model,reference,now) {
-    const pin=makeScenePin();
+    // Aim at the upper branches rather than a guest standing at the trunk.
+    const pin=makeScenePin(model.id===3?.23:.13);
     const pose={x:model.x,y:model.y,roll:0,zoom:1};
     const tracked=pin(reference,pose)==='locked';
     if (!target || target.id!==model.id) start=now;
@@ -42,7 +49,7 @@ function makeTreeScene() {
       const [u,v,k]=model.other, a=Math.cos(model.roll), b=Math.sin(model.roll);
       const pos={x:model.x+(a*u-b*v)*model.height/aspect,
         y:model.y+(b*u+a*v)*model.height,zoom:1,roll:0};
-      const follow=makeScenePin();
+      const follow=makeScenePin(.2);
       if (pos.x>0 && pos.x<1 && follow(reference,pos)==='locked')
         target.secondary={pos,follow,k,visible:true};
     }
@@ -126,44 +133,47 @@ function makeTreeScene() {
   function decorate(g,id,height,top,roll,t,main) {
     g.save(); g.rotate(roll); g.scale(height/1000,height/1000); g.translate(0,-500);
     g.globalCompositeOperation='lighter';
-    const palette=[null,['#ff991e','#ffda69','#ff4636'],['#b2edff','#ffeac7','#7dcaff'],['#ffbb32','#ff5047','#fff2b8']][id];
+    const palette=style===1?['#ffcd58','#ffa746','#fff1a1']:
+      style===2?['#a2ddff','#d3fcff','#839fff']:
+      style===3?['#ff426c','#62e8c7','#ffca49','#8799ff']:[null,['#ff991e','#ffda69','#ff4636'],['#b2edff','#ffeac7','#7dcaff'],['#ffbb32','#ff5047','#fff2b8']][id];
     // A repeatable pattern keeps every bulb attached to the same branch.
     let seed=81*id;
     const rand=()=> (seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296;
     const width=y=>Math.min(1,.16+y/1080)*(id===3?173:207);
-    const markY=id===1?492:435;
-    const behindLogo=(x,y)=>main && Math.abs(x)<100 && Math.abs(y-markY)<73;
+    const markY=id===1?475:id===3?333:413;
+    const behindLogo=(x,y)=>main && Math.abs(x)<78 && Math.abs(y-markY)<55;
     for (let row=0;row<7;row++) {
       const y=118+row*114, r=width(y);
       if (id===1 && row<2) continue;
       const line=x=>y+44*(1-x*x)+x*(row%2?26:-26);
       g.beginPath();
       for (let j=-20;j<=20;j++) g.lineTo(j*r/20,line(j/20));
-      g.strokeStyle='#ffdf8352'; g.lineWidth=1.7; g.stroke();
-      const count=Math.floor(r/17);
+      g.strokeStyle='#ffdf832b'; g.lineWidth=1.3; g.stroke();
+      const count=Math.max(2,Math.floor(r/21));
       for (let i=-count;i<=count;i++) {
         const x=i/count, v=line(x);
         if (behindLogo(x*r,v)) continue;
-        const flare=Math.exp(-(((1-v/1000)-t*.86)**2)*100);
+        const flare=Math.exp(-(((1-v/1000)-(t%5)*.79)**2)*110);
         const pulse=.58+.22*Math.sin(t*(2+rand()*2)+rand()*7);
-        glow(g,palette[(i+count+row)%3],x*r,v,17+rand()*7+12*flare,Math.min(1,pulse+flare));
+        glow(g,palette[(i+count+row)%palette.length],x*r,v,14+rand()*5+7*flare,Math.min(.92,pulse+.29*flare));
       }
     }
     for (let i=0;i<98;i++) {
       const y=92+rand()*800, x=(rand()*2-1)*width(y);
       if ((id===1 && y<300) || behindLogo(x,y)) continue;
       const flash=Math.pow(.5+.5*Math.cos(i+t*(1+rand()*3)),6);
-      glow(g,palette[i%3],x,y,12+rand()*13+flash*12,.46+flash*.54);
+      glow(g,palette[i%palette.length],x,y,10+rand()*10+flash*8,.46+flash*.43);
       if (flash>.68) {
         g.fillStyle='#fff2bc'; g.fillRect(x-10,y-1,20,2); g.fillRect(x-1,y-13,2,26);
       }
     }
     // Keep the star visible on a closely framed tip, but never follow the
     // screen edge when the user pans away from the tree.
-    star(g,Math.min(156,Math.max(-22,70-top*1000/height)),t);
+    const tip=70-top*1000/height;
+    if(tip<220) star(g,Math.max(-18,tip),t);
     if (main) {
       g.translate(0,markY);
-      g.scale(.56,.56); g.translate(-256,-256);
+      g.scale(.43,.43); g.translate(-256,-256);
       g.globalCompositeOperation='source-over';
       g.lineJoin='round';
       // Draw the illuminated outline in local units to keep its thickness
@@ -201,13 +211,16 @@ function makeTreeScene() {
       decorate(g,id,height*k,y+dy-height*k/2,angle,t,false);
     }
     g.restore();
-    const size=.23*height*pos.size/.53;
-    const u=id===3?.31:id===2?-.2:.2, v=id===3?.73:.52;
+    const size=.205*height*pos.size/.53;
+    const u=id===3?.34:id===2?-.2:.2, v=id===3?.72:.52;
     return {...pos,tree:{id,x,base:y+height*.52,height},locked:true,zoom:1,roll:angle,size:size/Math.min(w,h),
       x:(x+height*(u*Math.cos(angle)-v*Math.sin(angle)))/w,
       y:(y+height*(v*Math.cos(angle)+u*Math.sin(angle)))/h};
   }
-  return {update,draw,reset,tap,hint,replay:now=>{ start=now; },
+  return {update,draw,reset,tap,hint,
+    light(){style=(style+1)%4; start=performance.now();},
+    get style(){return style;},
+    replay:now=>{ start=now; },
     get id(){return target?.id;}, get mode(){return choice;}, get lost(){return !!lost;},
     get weak(){return target && !target.pin;}, get unavailable(){return unavailable;}};
 }

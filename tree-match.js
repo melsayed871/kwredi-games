@@ -117,7 +117,7 @@ function detect(frame,models) {
 }
 if (typeof module !== 'undefined') module.exports={features,decode,detect};
 else {
-  importScripts('tree-data.js?v=24');
+  importScripts('tree-data.js?v=27');
   const models=treeViews.map(decode);
   self.onmessage=({data})=>self.postMessage(detect(data,models));
 }

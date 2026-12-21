@@ -1,7 +1,7 @@
 // Estimate the position of a point on a textured surface. Match against the
 // original view, never the rendered character or a chain of drifting templates.
 'use strict';
-function makeScenePin() {
+function makeScenePin(branchOffset=0) {
   const mini = document.createElement('canvas');
   const g = mini.getContext('2d', { willReadFrequently: true });
   const side = 240;
@@ -149,7 +149,11 @@ function makeScenePin() {
       height = mini.height = Math.round(frame.height*k);
       reference = luminance(frame);
       const x = Math.round(pos.x*width), y = Math.round(pos.y*height);
-      samples = features(x,y);
+      // Sample around the upper crown, keeping the pose origin at the
+      // tree centre so rotation and zoom still project the base correctly.
+      const shift=Math.min(Math.round(height*branchOffset),Math.max(0,y-30));
+      samples = features(x,y-shift);
+      for (const sample of samples) sample.v-=shift;
       if (!samples.length) return 'weak';
       pose = { x,y,a:1,b:0 };
       return 'locked';
