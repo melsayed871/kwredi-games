@@ -22,22 +22,36 @@ function setup(lang) {
       osc.connect(gain).connect(dest); osc.start(); stream = dest.stream;
     } else {
       const c = document.createElement('canvas'), g = c.getContext('2d');
+      const rear = opts.video.facingMode.ideal === 'environment';
+      const separate = rear && opts.video.deviceId?.exact === 'ultra';
+      let zoom = 1;
       c.width = 720; c.height = 960;
       const draw = () => {
         g.fillStyle = '#97cce4'; g.fillRect(0, 0, 720, 960);
         g.fillStyle = '#d7b68a'; g.fillRect(0, 610, 720, 350);
         g.fillStyle = '#695344'; g.fillRect(352 + window.pan, 610, 22, 350);
         g.fillStyle = 'white'; g.fillRect(0, 120, 308, 120);
+        if (separate || zoom === .5) {
+          g.fillStyle = '#00ff00'; g.fillRect(0,0,165,960);
+        }
       };
       draw(); stream = c.captureStream(30);
       const interval = setInterval(() => stream.active ? draw() : clearInterval(interval), 33);
       const track = stream.getVideoTracks()[0];
-      track.getSettings = () => ({ facingMode: opts.video.facingMode.ideal });
+      track.getSettings = () => ({ facingMode: opts.video.facingMode.ideal, zoom, deviceId:separate ? 'ultra' : 'regular' });
+      if (rear && ['native','ignored','both'].includes(window.lenses)) {
+        track.getCapabilities = () => ({zoom:{min:.5,max:8}});
+        track.applyConstraints = async constraints => {
+          if (window.lenses === 'native') zoom = constraints.advanced[0].zoom;
+        };
+      }
     }
     window.streams.push(stream);
     return stream;
   };
-  Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia: media } });
+  Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia: media,
+    enumerateDevices:async () => ['separate','both'].includes(window.lenses)
+      ? [{deviceId:'ultra',kind:'videoinput',label:'Back Ultra Wide Camera'}] : [] } });
   Object.defineProperty(navigator, 'canShare', { value: () => true });
   Object.defineProperty(navigator, 'share', { value: async ({files}) => window.shared = files[0].name });
 }
@@ -98,6 +112,7 @@ async function run(browser, name, width, height, lang, full) {
         for (let i = Math.floor(c.width * 0.29) * 4; i < d.length * 0.72; i += 4) if (d[i] > 150 && d[i+1] < 90 && d[i+2] < 90) { x += i / 4; n++; }
         return x / n / c.width;
       });
+      assert.ok(await btn('lens').isHidden());
       const startX = await redCenter();
       await tap('pin'); await page.waitForTimeout(240);
       await page.evaluate(() => window.pan = 14); await page.waitForTimeout(300);
@@ -180,6 +195,42 @@ async function run(browser, name, width, height, lang, full) {
     assert.ok(await page.locator('.preview video').evaluate(v => v.currentTime > 0 && v.videoWidth > 0));
     await tap('close');
     if (full) {
+      // A green strip represents extra scene content visible only through the
+      // wider source. Verify the exported image, not just the zoom readout.
+      const wideEdge = selector => page.locator(selector).evaluate(img => {
+        const c = document.createElement('canvas'), g = c.getContext('2d');
+        c.width = c.height = 100; g.drawImage(img,0,0,100,100);
+        return g.getImageData(5,30,1,1).data[0] < 45;
+      });
+      for (const type of ['native','separate','both','ignored']) {
+        await page.evaluate(t => window.lenses = t, type);
+        await page.keyboard.press('c'); await wait('live');
+        await btn('lens').waitFor(); await layout();
+        await tap(type === 'native' ? 'zoom-out' : 'lens'); await wait('live');
+        if (type === 'ignored') {
+          await zoom(1); assert.ok(await btn('lens').isHidden());
+          assert.ok(await btn('zoom-out').isDisabled());
+        } else {
+          await zoom(.5); await page.waitForTimeout(250);
+          assert.equal(await wideEdge(view),true);
+          await tap('shutter'); await wait('review');
+          await page.locator('.preview img').evaluate(img => img.decode());
+          assert.equal(await wideEdge('.preview img'),true);
+          await tap('retake'); await wait('live'); await zoom(.5);
+          await tap('lens'); await wait('live'); await zoom(1);
+          await tap('video'); await tap('mic'); await page.waitForSelector('[data-cam=mic][aria-pressed=true]');
+          await tap('lens'); await wait('live'); await zoom(.5);
+          assert.equal(await btn('mic').getAttribute('aria-pressed'),'true');
+          await tap('shutter'); await wait('recording'); await layout();
+          await tap('zoom-reset'); await zoom(1); assert.equal(await wideEdge(view),false);
+          await tap('zoom-out'); await tap('zoom-out'); await zoom(.5);
+          assert.equal(await wideEdge(view),true);
+          await tap('shutter'); await wait('review');
+        }
+        await tap('close'); await released();
+        console.log('Lens check', name, type);
+      }
+      await page.evaluate(() => window.lenses = null);
       await page.keyboard.press('c'); await wait('live');
       await page.evaluate(() => {
         Object.defineProperty(document, 'hidden', {value: true, configurable: true});

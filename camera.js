@@ -91,6 +91,7 @@ const RediCamera = (() => {
           ${button('zoom-in', L('Zoom camera in', 'قرّب الكاميرا'))}
           <button data-cam="zoom-reset" title="${L('Reset camera zoom', 'رجّع الكاميرا للحجم الطبيعي')}">1×</button>
           ${button('zoom-out', L('Zoom camera out', 'بعّد الكاميرا'))}
+          <button data-cam="lens" hidden></button>
         </div>
         <div class="tools">
           ${button('pin', L('Track the spot under KWREDi', 'تتبّع المكان تحت KWREDi'))}
@@ -153,17 +154,29 @@ const RediCamera = (() => {
     // Normalized crop of the complete AR frame. Tracking always sees the full image.
     const view = { x: .5, y: .5, zoom: 1 };
     const zoomLabel = control('zoom-reset'), maxZoom = 4;
-    let targetZoom = 1, pinch;
+    // Keep crop math in source pixels. A verified ultra-wide source starts
+    // at 0.5×, so a 2× crop of that source gives the normal 1× framing.
+    const lens = control('lens');
+    let targetZoom = 1, pinch, baseZoom = 1, wideOption = null;
+    function lensUI() {
+      const wide = baseZoom === .5;
+      lens.hidden = state !== 'live' || !wideOption;
+      lens.disabled = !!loadingSound || micPending;
+      lens.textContent = wide ? '1×' : '0.5×';
+      lens.setAttribute('aria-label', wide ? L('Use standard camera, 1×', 'الكاميرا العادية 1×')
+        : L('Use ultra-wide camera, 0.5×', 'الكاميرا الواسعة 0.5×'));
+      control('zoom-out').disabled = targetZoom <= 1 && (lens.hidden || wide || lens.disabled);
+    }
     function setView(zoom, x, y) {
       const edge = .5 / zoom;
       view.x = clamp(x, edge, 1 - edge);
       view.y = clamp(y, edge, 1 - edge);
       view.zoom = zoom;
-      const label = Number(zoom.toFixed(2)) + '×';
+      const label = Number((zoom * baseZoom).toFixed(2)) + '×';
       if (zoomLabel.textContent !== label) zoomLabel.textContent = label;
       zoomLabel.setAttribute('aria-label', label + L(' · Reset camera zoom', ' · رجّع الكاميرا للحجم الطبيعي'));
-      control('zoom-in').disabled = targetZoom >= maxZoom;
-      control('zoom-out').disabled = targetZoom <= 1;
+      control('zoom-in').disabled = targetZoom >= maxZoom / baseZoom;
+      control('zoom-out').disabled = targetZoom <= 1 && (lens.hidden || baseZoom === .5 || lens.disabled);
     }
     setView(1, .5, .5);
     const canRecord = !!(window.MediaRecorder && canvas.captureStream);
@@ -261,6 +274,7 @@ const RediCamera = (() => {
       const live = next === 'live', rec = next === 'recording';
       points.clear(); pinch = null;
       find('.camera-zoom').hidden = !live && !rec;
+      lensUI();
       badge.hidden = !live && !rec;
       find('.tree-controls').hidden = !live || test || mirrored;
       treeStatus.hidden = !live && !rec;
@@ -309,8 +323,9 @@ const RediCamera = (() => {
       stop(mic); mic = null; micPending = false;
       if (navigator.audioSession) try { navigator.audioSession.type = actx ? 'playback' : 'auto'; } catch {}
     }
-    function release() {
-      generation++; releaseMic();
+    function release(keepMic = false) {
+      generation++;
+      if (!keepMic) releaseMic();
       audio?.stop(); loadingSound = ''; stop(feed.srcObject); feed.srcObject = null;
       clearTimeout(trickTimer);tray.removeAttribute('data-playing');
       if(source && !mirrored) restoreSanta=santa.mode;
@@ -356,8 +371,55 @@ const RediCamera = (() => {
       }
       message(L('Drag to move · Pinch to zoom camera', 'اسحب للتحريك · قرّب الكاميرا بصباعين'), 4500);
     }
-    async function startCamera() {
-      clearReview(); release(); mode('loading');
+    // Ask for device labels only after camera permission. Never infer an
+    // ultra-wide lens from the order of cameras or a generic "Back Camera".
+    const isUltra = label => /ultra[\s‐‑-]*(?:wide|grand|weit|gran)|0[.,]5\s*[x×]|فائقة (?:الاتساع|العرض)|(?:واسعة|عريضة) (?:للغاية|جدً?ا)|超広角|超广角|超廣角/i.test(label || '');
+    function canWiden(track) {
+      try {
+        const range = track.getCapabilities?.().zoom;
+        return range?.min > 0 && range.min <= .5 && range.max >= 1 && !!track.applyConstraints;
+      }
+      catch { return false; }
+    }
+    async function discoverWide(track, id) {
+      if (mirrored || baseZoom === .5) return;
+      const native = canWiden(track);
+      if (native) { wideOption = {native:true}; lensUI(); }
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        if (generation !== id) return;
+        const device = devices.find(d => d.kind === 'videoinput' && d.deviceId &&
+          d.deviceId !== track.getSettings?.().deviceId && isUltra(d.label) && !/front|أمامية/i.test(d.label));
+        if (device) {
+          const physical = {deviceId:device.deviceId};
+          wideOption = native ? {native:true, fallback:physical} : physical;
+        }
+      } catch { /* Device labels are optional. Keep any native zoom support. */ }
+      lensUI();
+    }
+    async function openLens(option, id) {
+      const video = { facingMode:{ideal:facing}, width:{ideal:1920}, height:{ideal:1080} };
+      if (option?.deviceId) video.deviceId = {exact:option.deviceId};
+      const stream = await navigator.mediaDevices.getUserMedia({video, audio:false});
+      const track = stream.getVideoTracks()[0];
+      try {
+        if (generation !== id) { stop(stream); return; }
+        if (option?.native) {
+          if (!canWiden(track)) throw new Error('Ultra-wide zoom unavailable');
+          await track.applyConstraints({advanced:[{zoom:.5}]});
+          if (generation !== id) { stop(stream); return; }
+          if (track.getSettings?.().zoom !== .5) throw new Error('Ultra-wide zoom ignored');
+        }
+        const settings = track.getSettings?.() || {};
+        if (option && (settings.facingMode === 'user' || (option.deviceId &&
+          (settings.deviceId ? settings.deviceId !== option.deviceId : !isUltra(track.label))))) {
+          throw new Error('Ultra-wide camera unavailable');
+        }
+        return stream;
+      } catch (error) { stop(stream); throw error; }
+    }
+    async function startCamera(option = null, switching = false) {
+      clearReview(); release(switching); wideOption = null; mode('loading');
       const id = generation;
       message(L('Opening camera…', 'بنفتح الكاميرا…'), 0);
       if (!navigator.mediaDevices?.getUserMedia) {
@@ -365,7 +427,17 @@ const RediCamera = (() => {
         return;
       }
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: facing }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+        let stream, failed = false;
+        // A camera may advertise zoom and silently ignore the constraint.
+        // Try a separately identified ultra-wide lens before reverting to 1×.
+        while (generation === id) {
+          try { stream = await openLens(option, id); break; }
+          catch (error) {
+            if (!option || error.name === 'NotAllowedError') throw error;
+            option = option.fallback || null;
+            failed = !option;
+          }
+        }
         if (generation !== id) { stop(stream); return; }
         const track = stream.getVideoTracks()[0];
         const actual = track.getSettings?.().facingMode;
@@ -378,7 +450,17 @@ const RediCamera = (() => {
         };
         await feed.play();
         if (generation !== id) return;
+        const previous = baseZoom;
+        const wide = !mirrored && (!!option || track.getSettings?.().zoom === .5 || isUltra(track.label));
+        baseZoom = wide ? .5 : 1;
+        if (switching || failed || previous !== baseZoom) {
+          targetZoom = 1;
+          setView(1, .5, .5);
+        }
+        if (wide && !failed) wideOption = option;
         ready(feed);
+        if (failed) message(L('0.5× unavailable · Back to 1×', 'التقريب 0.5× مش متاح · رجعنا إلى 1×'));
+        else discoverWide(track, id);
         if (actual && actual !== facing) message(L('Only one camera available', 'في كاميرا واحدة بس'));
         if (actual) facing = actual;
       } catch (e) {
@@ -397,7 +479,8 @@ const RediCamera = (() => {
       try {
         img.src = url; await img.decode();
         if (id !== generation) return;
-        mirrored = false; ready(img);
+        mirrored = false; wideOption = null; baseZoom = targetZoom = 1;
+        setView(1,.5,.5); ready(img);
       } catch {
         if (id === generation) problem(L('Can’t read this image', 'مش قادرين نفتح الصورة'), L('Choose a JPEG or PNG.', 'اختار صورة JPEG أو PNG.'));
       } finally { URL.revokeObjectURL(url); }
@@ -560,7 +643,7 @@ const RediCamera = (() => {
         track.onended = () => {
           if (mic !== stream) return;
           if (recording) finish();
-          else { releaseMic(); mode('live'); message(L('Microphone disconnected', 'المايك اتفصل')); }
+          else { releaseMic(); if (state === 'loading') return; mode('live'); message(L('Microphone disconnected', 'المايك اتفصل')); }
         };
         message(L('Microphone on', 'الميكروفون شغال'));
       } catch {
@@ -675,7 +758,7 @@ const RediCamera = (() => {
       if (name === 'retry' || name === 'retake') {
         control('retry').textContent = L('Try camera again', 'جرّب الكاميرا تاني');
         control('pick').hidden = false;
-        startCamera(); return;
+        startCamera(name === 'retake' && baseZoom === .5 ? wideOption : null); return;
       }
       if (name === 'pick') { picker.click(); return; }
       if (state !== 'live' && state !== 'recording') return;
@@ -686,8 +769,15 @@ const RediCamera = (() => {
       if (name === 'trees') { treeMenu(list.hidden); return; }
       if (!list.hidden || !santaList.hidden) treeMenu(false);
       switch (name) {
+        case 'lens':
+          if (!lens.hidden && !lens.disabled) startCamera(baseZoom === .5 ? null : wideOption, true);
+          break;
         case 'zoom-in': case 'zoom-out': case 'zoom-reset':
-          targetZoom = name === 'zoom-reset' ? 1 : clamp(targetZoom + (name === 'zoom-in' ? .25 : -.25), 1, maxZoom);
+          if (name === 'zoom-out' && targetZoom === 1 && baseZoom === 1 && !lens.hidden && !lens.disabled) {
+            startCamera(wideOption, true); break;
+          }
+          targetZoom = name === 'zoom-reset' ? 1 / baseZoom
+            : clamp(targetZoom + (name === 'zoom-in' ? .25 : -.25) / baseZoom, 1, maxZoom / baseZoom);
           message('');
           break;
         case 'lights':
@@ -794,7 +884,7 @@ const RediCamera = (() => {
       p.x = e.clientX; p.y = e.clientY; p.start = false;
       if (pinch) {
         const mid = pinchGeometry(r);
-        targetZoom = clamp(mid.distance * pinch.ratio, 1, maxZoom);
+        targetZoom = clamp(mid.distance * pinch.ratio, 1, maxZoom / baseZoom);
         setView(targetZoom, pinch.x - mid.x / targetZoom, pinch.y - mid.y / targetZoom);
       } else if (!p.pinched && santa.mode === 'off') {
         move(pos.x + dx / (r.width * view.zoom), pos.y + dy / (r.height * view.zoom));

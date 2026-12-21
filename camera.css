@@ -190,3 +190,6 @@
 @media (orientation:landscape) {
   #redi-camera .camera-zoom { left:auto; right:66px }
 }
+#redi-camera [data-cam=lens] {
+  background:#ffda69; color:#201a13; font-size:14px; border-radius:24px; margin-top:3px;
+}
