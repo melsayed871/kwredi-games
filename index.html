@@ -57,9 +57,11 @@ addEventListener('error', e => {
 <script src="wares.js?v=15"></script>
 <script src="menu.js?v=19"></script>
 <script src="shop.js?v=15"></script>
-<link rel="stylesheet" href="camera.css?v=23">
+<link rel="stylesheet" href="camera.css?v=26">
 <script src="tracking.js?v=22"></script>
-<script src="camera.js?v=23"></script>
+<script src="trees.js?v=26"></script>
+<script src="santa/effect.js?v=26"></script>
+<script src="camera.js?v=26"></script>
 <script>
 'use strict';
 // ===================== PLATFORM LAYER =====================
@@ -2711,6 +2713,7 @@ function draw() {
 refit();
 requestAnimationFrame(loop);
 if (new URLSearchParams(location.search).get('pin-test') === '1') RediCamera.open(true);
+else if (new URLSearchParams(location.search).get('trees') === '1') RediCamera.open(false,true);
 else { crewSend('view'); menuHello(); }
 try { if (!window.KWLOST) sessionStorage.removeItem('kst-retry'); } catch (e) {}
 try { if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) {}

@@ -46,6 +46,9 @@ const RediCamera = (() => {
   }
 
   const icons = {
+    santa: 'M5 11Q6 2 16 4l4 4M4 11h15v3H4zM6 14q0 7 5 8 6-1 6-8m-8 3h.1m4 0h.1M20 8a1.5 1.5 0 1 0 .1 0',
+    gift: 'M4 11h16v10H4zM2 7h20v4H2zM12 7v14M12 7C1 7 6-4 12 7M12 7c11 0 6-11 0 0',
+    trees: 'M12 2 6 10h3l-5 6h4l-4 3h16l-4-3h4l-5-6h3zM12 19v3',
     close: 'M6 6l12 12M18 6 6 18',
     flip: 'M3 10a9 9 0 0 1 15-5l3 3m0-6v6h-6M21 14a9 9 0 0 1-15 5l-3-3m0 6v-6h6',
     pose: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M8 14q4 5 8 0M9 9v1m6-1v1',
@@ -60,7 +63,7 @@ const RediCamera = (() => {
   const icon = name => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[name]}"/></svg>`;
   const button = (name, label) => `<button data-cam="${name}" aria-label="${label}" title="${label}">${icon(name)}</button>`;
 
-  function open(test = false) {
+  function open(test = false, treeLink = false) {
     if (session) return;
     const root = document.createElement('dialog');
     root.id = 'redi-camera'; root.lang = lang; root.dir = lang === 'ar' ? 'rtl' : 'ltr';
@@ -78,6 +81,26 @@ const RediCamera = (() => {
           </div>
           <span class="mic-status" hidden></span>
         </header>
+        <div class="tree-controls" hidden>
+          <div class="effect-triggers">
+          <button data-cam="trees" aria-expanded="false" aria-controls="tree-list">${icon('trees')}<span></span></button>
+          <button data-cam="santa" aria-expanded="false" aria-controls="santa-list">${icon('santa')}<span>${L('Santa','بابا نويل')}</span></button>
+          </div>
+          <div class="effect-list" id="santa-list" hidden>
+            <button data-cam="hug">${L('Hug','حضن')}</button>
+            <button data-cam="giant">${L('Giant','عملاق')}</button>
+            <button data-cam="wave">${L('Wave & invite','ترحيب')}</button>
+            <button data-cam="santa-off">${L('Off','إيقاف')}</button>
+          </div>
+          <div class="effect-list" id="tree-list" hidden>
+            <button data-cam="auto">${L('Auto detect','تلقائي')}</button>
+            <button data-cam="tree1">${L('Tree 1 · Red bow','شجرة ١ · الفيونكة')}</button>
+            <button data-cam="tree2">${L('Tree 2 · Frost','شجرة ٢ · التلج')}</button>
+            <button data-cam="tree3">${L('Tree 3 · Lobby','شجرة ٣ · المدخل')}</button>
+            <button data-cam="off">${L('Off','إيقاف')}</button>
+          </div>
+        </div>
+        <button data-cam="gift" hidden>${icon('gift')}<span>${L('Gift toss','هدية')}</span></button>
         <div class="tools">
           ${button('pin', L('Track the spot under KWREDi', 'تتبّع المكان تحت KWREDi'))}
           ${button('turn', L('Rotate KWREDi', 'لفّ KWREDi'))}
@@ -111,10 +134,44 @@ const RediCamera = (() => {
     const pos = { x: 0.5, y: 0.66, size: 0.53, yaw: -0.25, pose: 0, zoom: 1, roll: 0, locked: false };
     const points = new Map();
     const canRecord = !!(window.MediaRecorder && canvas.captureStream);
-    let state, facing = 'environment', mirrored = false, video = test && canRecord, source, pin, mic;
+    let state, facing = 'environment', mirrored = false, video = (test || treeLink) && canRecord, source, pin, mic;
     let lock = '', manualOff = false, lostSince = 0;
     let audio, sounds = false, music = false, loadingSound = '';
     const badge = find('.lock');
+    const trees = makeTreeScene(), list = find('#tree-list'), treeLabel = find('[data-cam=trees] span');
+    const santa=makeNoelEffect(), santaList=find('#santa-list');
+    function santaMenu(show) {
+      santaList.hidden=!show;
+      control('santa').setAttribute('aria-expanded', String(show));
+      for(const b of santaList.children) b.setAttribute('aria-pressed',String(b.dataset.cam==='santa-'+santa.mode || b.dataset.cam===santa.mode));
+    }
+    const treeStatus = document.createElement('div');
+    treeStatus.className = 'tree-status';
+    treeStatus.setAttribute('role', 'status');
+    badge.after(treeStatus);
+    function treeMenu(show) {
+      santaMenu(false);
+      list.hidden = !show;
+      control('trees').setAttribute('aria-expanded', String(show));
+      for (const b of list.children) b.setAttribute('aria-pressed', String(b.dataset.cam ===
+        (typeof trees.mode === 'number' ? 'tree'+trees.mode : trees.mode)));
+    }
+    function treeUI() {
+      const id = trees.id, placing = trees.hint();
+      const label = id ? L('Tree ','شجرة ') + id : L('Trees','الشجر');
+      if (treeLabel.textContent !== label) treeLabel.textContent = label;
+      const info = placing || (trees.lost ? L('Find the tree again','رجّع الشجرة في الكادر')
+        : trees.weak && source === feed ? L('Hold still · No tracking','ثبّت الموبايل · بدون تتبّع')
+        : santa.loading ? L('Loading Santa…','بنجهّز بابا نويل…')
+        : santa.mode==='hug' && santa.status==='search' ? L('Face the camera or tap between shoulders','بص للكاميرا أو دوس بين الكتفين')
+        : santa.mode==='hug' && santa.status==='fallback' ? L('Tap between the shoulders','دوس بين الكتفين')
+        : trees.unavailable && trees.mode === 'auto' ? L('Tap Trees to place lights','اختار الشجرة لتحديد الإضاءة') : '');
+      control('gift').hidden = (state!=='live' && state!=='recording') || !santa.canToss;
+      control('santa').classList.toggle('detected',santa.mode!=='off');
+      if (treeStatus.textContent !== info) treeStatus.textContent = info;
+      control('pin').hidden = source !== feed || !!id || !!placing || santa.mode!=='off' || !!recording?.trees;
+      control('trees').classList.toggle('detected', !!id && !trees.lost);
+    }
     function status(value) {
       if (lock === value) return;
       lock = value;
@@ -148,6 +205,9 @@ const RediCamera = (() => {
       const live = next === 'live', rec = next === 'recording';
       points.clear();
       badge.hidden = !live && !rec;
+      find('.tree-controls').hidden = !live || test || mirrored;
+      treeStatus.hidden = !live && !rec;
+      treeMenu(false);
       find('footer').hidden = !live && !rec && next !== 'review';
       find('.tools').hidden = !live && !rec;
       find('.problem').hidden = next !== 'error';
@@ -175,7 +235,7 @@ const RediCamera = (() => {
       find('.mic-status').hidden = !rec;
       find('.mic-status').innerHTML = icon(mic ? 'mic' : 'muted') + (sounds ? icon('sound') : '') + (music ? icon('music') : '');
       control('flip').disabled = rec;
-      control('pin').hidden = source !== feed;
+      treeUI();
       control('pin').setAttribute('aria-pressed', String(!!pin));
       control('pin').disabled = state === 'recording' && lock === 'locked';
       control('shutter').disabled = micPending || !!loadingSound;
@@ -193,7 +253,7 @@ const RediCamera = (() => {
     function release() {
       generation++; releaseMic();
       audio?.stop(); loadingSound = ''; stop(feed.srcObject); feed.srcObject = null;
-      source = null; unpin(); manualOff = false; points.clear();
+      santa.reset(); trees.reset('off'); source = null; unpin(); manualOff = false; points.clear();
     }
     function clearReview() {
       find('.preview').replaceChildren();
@@ -222,7 +282,12 @@ const RediCamera = (() => {
       find('h2').textContent = heading; find('.problem p').textContent = detail;
     }
     function ready(input) {
+      trees.reset(test || mirrored ? 'off' : 'auto');
       source = input; badge.textContent = ''; mode('live');
+      if (treeLink) {
+        message(L('Frame the whole tree · Tap Trees for manual placement','خلّي الشجرة كلها في الكادر أو اختار الشجرة بنفسك'), 3800);
+        return;
+      }
       if (test && input === feed && video) {
         message(L('Tap a printed detail to pin KWREDi', 'دوس على تفصيلة مطبوعة لتثبيت KWREDi'), 0);
         return;
@@ -296,6 +361,14 @@ const RediCamera = (() => {
       if (mirrored) { g.translate(w, 0); g.scale(-1, 1); }
       g.drawImage(source, (w - sw * scale) / 2, (h - sh * scale) / 2, sw * scale, sh * scale);
       g.restore();
+      santa.capture(canvas,now,source !== feed);
+      if (!pin || (recording?.autoScan && !manualOff)) {
+        trees.update(canvas,now,source !== feed);
+        if (recording && trees.id && !recording.trees) {
+          recording.trees=true; unpin(); trees.replay(now); message('');
+        }
+        treeUI();
+      }
       if (pin) {
         const result = pin(canvas, pos);
         if (result === 'weak') {
@@ -312,7 +385,14 @@ const RediCamera = (() => {
       }
       // A lost landmark is never replaced with a new one behind the user's back.
       pos.talking = sounds && video && audio.talking();
-      if (lock !== 'lost' || now - lostSince < 100) drawCharacter(canvas, pos, now);
+      if (trees.id) {
+        const actor = trees.draw(g,pos,now);
+        santa.draw(g,now,actor?.tree);
+        if (actor) drawCharacter(canvas,actor,now);
+      } else if (!trees.hint() && !recording?.trees && (lock !== 'lost' || now - lostSince < 100)) {
+        santa.draw(g,now,null);
+        drawCharacter(canvas, santa.mode==='off'?pos:{...pos,x:.81,y:.91,size:.21}, now);
+      }
       if (recording) title.textContent = '● 00:' + String(Math.floor((now - recording.start) / 1000)).padStart(2, '0');
       return true;
     }
@@ -427,7 +507,7 @@ const RediCamera = (() => {
         if (mimeType && !MediaRecorder.isTypeSupported?.(mimeType)) continue;
         try {
           const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : {});
-          const take = { recorder, start: performance.now(), frames: 0, matched: 0 };
+          const take = { recorder, trees: !!trees.id, autoScan: trees.mode==='auto', start: performance.now(), frames: 0, matched: 0 };
           recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
           recorder.onerror = () => { take.failed = true; if (recording === take) finish(); };
           recorder.onstop = () => {
@@ -444,11 +524,12 @@ const RediCamera = (() => {
           // timed MP4 fragments can produce a clip WebKit refuses to preview.
           recorder.start();
           recording = take;
+          if (take.trees) trees.replay(take.start);
           if (music) audio.startMusic(!!mic || sounds);
           if (sounds) audio.greet();
           take.timer = setTimeout(finish, limit * 1000);
           mode('recording');
-          if (!pin && source === feed && !mirrored && !manualOff) message(L('No pin · Tap a clear detail to track', 'مش ثابت · دوس على تفصيلة واضحة للتثبيت'));
+          if (!take.trees && santa.mode==='off' && !pin && source === feed && !mirrored && !manualOff) message(L('No pin · Tap a clear detail to track', 'مش ثابت · دوس على تفصيلة واضحة للتثبيت'));
           return;
         } catch {
           if (recording) {
@@ -464,14 +545,16 @@ const RediCamera = (() => {
     function shoot() {
       if (recording) { finish(); return; }
       if (state !== 'live' || micPending || loadingSound) return;
-      const autoPin = video && source === feed && !mirrored && !manualOff;
+      treeMenu(false);
+      if (trees.hint() || trees.lost || santa.loading) { treeUI(); return; }
+      const autoPin = !trees.id && santa.mode==='off' && video && source === feed && !mirrored && !manualOff;
       if (autoPin && !pin) arm();
       lastDraw = -Infinity;
       if (!frame(performance.now())) {
         message(L('Waiting for camera…', 'مستنيين الكاميرا…'));
         return;
       }
-      if (lock === 'lost' || (test && autoPin && !pin)) {
+      if (trees.lost || lock === 'lost' || (test && autoPin && !pin)) {
         message(L('Tap a printed detail before recording', 'دوس على تفصيلة مطبوعة قبل التسجيل'));
         return;
       }
@@ -494,10 +577,11 @@ const RediCamera = (() => {
       if (video && source === feed && !mirrored && !manualOff) arm();
     }
     function move(x, y) {
-      if (recording && lock === 'locked') return;
+      if (trees.id || trees.hint() || recording?.trees || (recording && lock === 'locked')) return;
+      if (trees.mode === 'auto') trees.reset('off');
       unpin(); pos.x = clamp(x, 0.04, 0.96); pos.y = clamp(y, 0.12, 0.97);
     }
-    function resize(k) { pos.size = clamp(pos.size * k, 0.14, 1.25); }
+    function resize(k) { if(santa.mode!=='off') { santa.resize(k); return; } pos.size = clamp(pos.size * k, 0.14, 1.25); }
     function action(name) {
       if (name === 'close') { close(); return; }
       if (name === 'retry' || name === 'retake') {
@@ -507,7 +591,30 @@ const RediCamera = (() => {
       }
       if (name === 'pick') { picker.click(); return; }
       if (state !== 'live' && state !== 'recording') return;
+      if (name === 'santa') {
+        const show=santaList.hidden;
+        treeMenu(false); santaMenu(show); return;
+      }
+      if (name === 'trees') { treeMenu(list.hidden); return; }
+      if (!list.hidden || !santaList.hidden) treeMenu(false);
       switch (name) {
+        case 'gift':
+          if (santa.canToss) {
+            santa.toss(); message('');
+            if (sounds && video) audio.bells();
+          }
+          break;
+        case 'hug': case 'giant': case 'wave': case 'santa-off':
+          unpin(); santa.select(name==='santa-off'?'off':name);
+          control('santa').focus(); treeUI();
+          message(name==='santa-off'?'':L('Tap between shoulders · + / − to size Santa','دوس بين الكتفين · غيّر حجم بابا نويل بعلامات + و −'),3200);
+          break;
+        case 'auto': case 'off': case 'tree1': case 'tree2': case 'tree3':
+          unpin(); manualOff = false;
+          trees.reset(name.startsWith('tree') ? Number(name.slice(-1)) : name);
+          treeUI(); control('trees').focus();
+          message(name === 'auto' ? L('Frame the whole tree','خلّي الشجرة كلها في الكادر') : '');
+          break;
         case 'photo': if (!micPending && !loadingSound) { releaseMic(); audio?.stop(); video = false; mode('live'); } break;
         case 'video':
           if (!canRecord) { noVideo(); break; }
@@ -526,6 +633,7 @@ const RediCamera = (() => {
         case 'plus': resize(1.15); break;
         case 'minus': resize(1 / 1.15); break;
         case 'pin':
+          trees.reset('off');
           if (pin) { unpin(); manualOff = true; message(L('Unpinned', 'تم إلغاء التثبيت')); }
           else { message(''); arm(); }
           break;
@@ -553,6 +661,21 @@ const RediCamera = (() => {
       return { left: r.left + (r.width - width) / 2, top: r.top + (r.height - height) / 2, width, height };
     }
     canvas.onpointerdown = e => {
+      if (!list.hidden || !santaList.hidden) { treeMenu(false); return; }
+      if (trees.hint()) {
+        const r=imageBounds();
+        trees.tap((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height);
+        treeUI(); return;
+      }
+      if (santa.mode!=='off') {
+        if(!recording){
+          const r=imageBounds();
+          santa.tap((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height);
+          message('');
+        }
+        return;
+      }
+      if (trees.id || recording?.trees) return;
       if (recording && lock === 'locked') {
         message(L('Position locked while filming', 'المكان ثابت أثناء التصوير'), 1400);
         return;
@@ -590,7 +713,12 @@ const RediCamera = (() => {
       else return;
       e.preventDefault();
     };
-    if (test) {
+    if (treeLink) {
+      mode('error');
+      find('h2').textContent = L('Light up the trees','نوّر الشجر');
+      find('.problem p').textContent = L('Point at the red bow, frosted tree or lobby display. Leave room for the star above the tree.', 'وجّه الكاميرا ناحية شجرة الفيونكة أو التلج أو المدخل. سيب مساحة للنجمة فوق الشجرة.');
+      control('retry').textContent = L('Open tree camera','افتح كاميرا الشجر');
+    } else if (test) {
       mode('error');
       find('h2').textContent = L('Test the camera pin', 'جرّب تثبيت الكاميرا');
       find('.problem p').textContent = L('Lay a printed book on a table. Tap a detail on the cover, then record while moving your phone sideways and back.', 'حط كتاب على ترابيزة. دوس على تفصيلة في الغلاف وسجّل وإنت بتحرّك الموبايل يمين وشمال.');
@@ -681,6 +809,19 @@ function cameraAudio() {
     },
     talking() { return voice && context.currentTime >= startedAt && context.currentTime < startedAt + voice.buffer.duration; },
     greet() { speak('hi', 0.15); },
+    bells() {
+      if(!output) effects.connect(context.destination);
+      for(const [delay,hz] of [[.05,523],[.41,659],[.61,784],[1.19,1047],[1.27,1319],[1.38,1568]]) {
+        for(const harmonic of [1,2.01]){
+          const tone=context.createOscillator(),gain=context.createGain();
+          const onset=context.currentTime+delay;
+          tone.frequency.value=hz*harmonic;
+          gain.gain.setValueAtTime(.073/(harmonic*harmonic),onset);
+          gain.gain.exponentialRampToValueAtTime(.0001,onset+.64);
+          gain.connect(effects);play(tone,gain,delay);tone.stop(onset+.65);
+        }
+      }
+    },
     react(pose) {
       if (!output) effects.connect(context.destination);
       const chime = context.createOscillator(), gain = context.createGain();

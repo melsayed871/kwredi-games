@@ -1,0 +1,2 @@
+export {Group,Mesh,MeshStandardMaterial,MeshBasicMaterial,Color,Scene,WebGLRenderer,OrthographicCamera,HemisphereLight,DirectionalLight,Vector3,CatmullRomCurve3,TubeGeometry,SphereGeometry,BoxGeometry,TorusGeometry,LatheGeometry,Vector2,BufferGeometry,Float32BufferAttribute,DoubleSide,CanvasTexture,RepeatWrapping,SRGBColorSpace,DataTexture,RGBAFormat} from 'three';
+export {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';

@@ -1,0 +1,276 @@
+{
+  "schemaVersion": 1,
+  "id": "papa-noel",
+  "kind": "character",
+  "status": "runtime",
+  "provenance": {
+    "pipeline": "Original parametric Three.js geometry and articulated joints with generated albedo atlas",
+    "source": "KWREDi AR tree camera",
+    "referenceImage": "santa/noel.png"
+  },
+  "files": {
+    "mainModel": "santa/actor.js",
+    "sourceModel": "santa/actor.js",
+    "runtimeModel": "santa/actor.js",
+    "catalogPng": "santa/card.png"
+  },
+  "budget": {
+    "runtimeTriangles": 80000,
+    "runtimeBytes": 10000000,
+    "materials": 8,
+    "textures": 8,
+    "skinnedMeshes": 0,
+    "bones": 90
+  },
+  "rig": {
+    "skeletonId": "noel-1",
+    "rootBone": "Root",
+    "actorHeightMeters": 1.95,
+    "upAxis": "Y",
+    "forwardAxis": "+Z",
+    "maxSkinInfluences": 4,
+    "sockets": [
+      {
+        "role": "root",
+        "name": "Root"
+      },
+      {
+        "role": "hips",
+        "name": "Hips"
+      },
+      {
+        "role": "head",
+        "name": "Head"
+      },
+      {
+        "role": "left-hand",
+        "name": "LeftHand"
+      },
+      {
+        "role": "right-hand",
+        "name": "RightHand"
+      },
+      {
+        "role": "back",
+        "name": "Back"
+      },
+      {
+        "role": "left-foot",
+        "name": "LeftFoot"
+      },
+      {
+        "role": "right-foot",
+        "name": "RightFoot"
+      }
+    ]
+  },
+  "actions": [
+    {
+      "id": "hug",
+      "role": "hug",
+      "durationSeconds": 4,
+      "file": "santa/actor.js",
+      "loop": true,
+      "rootMotion": "in-place",
+      "contactEvents": []
+    },
+    {
+      "id": "giant",
+      "role": "giant",
+      "durationSeconds": 4,
+      "file": "santa/actor.js",
+      "loop": true,
+      "rootMotion": "in-place",
+      "contactEvents": []
+    },
+    {
+      "id": "wave",
+      "role": "wave",
+      "durationSeconds": 5,
+      "file": "santa/actor.js",
+      "loop": true,
+      "rootMotion": "in-place",
+      "contactEvents": []
+    },
+    {
+      "id": "gift",
+      "role": "gift",
+      "durationSeconds": 2.4,
+      "file": "santa/actor.js",
+      "loop": true,
+      "rootMotion": "in-place",
+      "contactEvents": [
+        "release",
+        "burst"
+      ]
+    },
+    {
+      "id": "idle",
+      "role": "idle",
+      "durationSeconds": 4,
+      "file": "santa/actor.js",
+      "loop": true,
+      "rootMotion": "in-place",
+      "contactEvents": []
+    },
+    {
+      "id": "walk",
+      "role": "walk",
+      "durationSeconds": 2,
+      "file": "santa/actor.js",
+      "loop": true,
+      "rootMotion": "in-place",
+      "contactEvents": []
+    },
+    {
+      "id": "run",
+      "role": "run",
+      "durationSeconds": 1,
+      "file": "santa/actor.js",
+      "loop": true,
+      "rootMotion": "in-place",
+      "contactEvents": []
+    },
+    {
+      "id": "hit",
+      "role": "hit",
+      "durationSeconds": 1,
+      "file": "santa/actor.js",
+      "loop": false,
+      "rootMotion": "in-place",
+      "contactEvents": []
+    },
+    {
+      "id": "dodge",
+      "role": "dodge",
+      "durationSeconds": 1,
+      "file": "santa/actor.js",
+      "loop": true,
+      "rootMotion": "in-place",
+      "contactEvents": []
+    },
+    {
+      "id": "primary-attack",
+      "role": "primary-attack",
+      "durationSeconds": 1,
+      "file": "santa/actor.js",
+      "loop": false,
+      "rootMotion": "in-place",
+      "contactEvents": []
+    },
+    {
+      "id": "death",
+      "role": "death",
+      "durationSeconds": 2,
+      "file": "santa/actor.js",
+      "loop": false,
+      "rootMotion": "in-place",
+      "contactEvents": []
+    }
+  ],
+  "equipment": {
+    "separateFromMainModel": true,
+    "slots": [
+      {
+        "id": "headgear",
+        "supported": false,
+        "asset": null,
+        "socket": null
+      },
+      {
+        "id": "vestment",
+        "supported": false,
+        "asset": null,
+        "socket": null
+      },
+      {
+        "id": "gloves",
+        "supported": false,
+        "asset": null,
+        "socket": null
+      },
+      {
+        "id": "leggings",
+        "supported": false,
+        "asset": null,
+        "socket": null
+      },
+      {
+        "id": "boots",
+        "supported": false,
+        "asset": null,
+        "socket": null
+      },
+      {
+        "id": "main-hand",
+        "supported": false,
+        "asset": null,
+        "socket": null,
+        "stowedSocket": "back"
+      },
+      {
+        "id": "offhand",
+        "supported": false,
+        "asset": null,
+        "socket": null,
+        "stowedSocket": "back"
+      },
+      {
+        "id": "back-ranged",
+        "supported": false,
+        "asset": null,
+        "socket": null
+      }
+    ]
+  },
+  "collision": {
+    "navigation": {
+      "enabled": false
+    },
+    "hurtboxes": [
+      {
+        "id": "body",
+        "enabled": false
+      }
+    ]
+  },
+  "catalog": {
+    "cardImage": "santa/card.png",
+    "inspectorRoute": "santa/index.html",
+    "cardCanvasCount": 0,
+    "inspectorCanvasCount": 1,
+    "controls": [
+      "action-select",
+      "restart",
+      "play-pause",
+      "drag-rotate",
+      "equipment-toggle"
+    ]
+  },
+  "verification": {
+    "focusedTests": true,
+    "build": true,
+    "lint": false,
+    "fullTestsRun": true,
+    "fullTestsPassedOrBaselineDocumented": true,
+    "browserDesktop": true,
+    "browserNarrow": true,
+    "consoleClean": false,
+    "scroll": false,
+    "dragRotation": true,
+    "allActions": true,
+    "equipmentOffArtifactFree": false
+  },
+  "metrics": {
+    "triangles": 50864,
+    "drawCalls": 20,
+    "materials": 4,
+    "rig": "Rigid articulation with parented transform groups",
+    "cameraActions": [
+      "wave",
+      "hug",
+      "giant",
+      "gift"
+    ]
+  }
+}

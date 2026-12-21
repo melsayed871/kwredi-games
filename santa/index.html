@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Papa Noël · KWREDi</title>
+<style>
+body{margin:auto;max-width:680px;background:#12111c;color:#fff7ed;font:16px/1.5 system-ui;padding:1rem}
+a{color:#ffdc7f}button,select{color:inherit;background:#383248;padding:.7rem;border-radius:1em;border:1px solid #ffffff50;font:inherit;min-height:46px}
+main{background:radial-gradient(#96583d,#302436 70%);border-radius:20px;touch-action:pan-y}
+img,canvas{display:block;width:100%;height:auto;aspect-ratio:1}nav{display:flex;gap:.35em;flex-wrap:wrap;margin-top:12px}
+</style>
+<a href="../?trees=1">Open tree camera</a>
+<h1>Papa Noël</h1>
+<main><img src="card.png" alt="Papa Noël waving"></main>
+<nav><select aria-label="Action"></select><button id="pause">Pause</button><button id="restart">Restart</button></nav>
+<p id="status">Loading the 3D character…</p>
+<p>Drag sideways to turn Santa. His outfit is fixed. Hug, Giant, Wave and Gift are available in the camera. Other movement tests are available here for rig review only.</p>
+<a href="manifest.json">Model details</a>
+<script type="module">
+const view=document.querySelector('main'),select=document.querySelector('select'),status=document.querySelector('#status');
+try{
+  const {createNoel}=await import('./actor.js?v=26');
+  const spec=await (await fetch('manifest.json')).json();
+  const actor=await createNoel(680);
+  for(const action of spec.actions) select.add(new Option(action.id.charAt(0).toUpperCase()+action.id.slice(1),action.id));
+  select.value='wave';
+  let paused=false,t=0,last=performance.now(),angle=0,x;
+  view.replaceChildren(actor.canvas);
+  const pause=document.querySelector('#pause');
+  pause.onclick=()=>{paused=!paused;pause.textContent=paused?'Play':'Pause';};
+  select.onchange=document.querySelector('#restart').onclick=()=>{t=0;paused=false;pause.textContent='Pause';};
+  view.onpointerdown=e=>{x=e.clientX;view.setPointerCapture(e.pointerId);};
+  view.onpointermove=e=>{if(x==null)return;angle+=(e.clientX-x)*.015;x=e.clientX;};
+  view.onlostpointercapture=()=>x=null;
+  function frame(now){
+    const action=spec.actions[select.selectedIndex];
+    if(!paused)t+=Math.min(.15,(now-last)/1000);
+    last=now;
+    actor.render(action.id,action.loop?t%action.durationSeconds:Math.min(action.durationSeconds,t),angle);
+    status.textContent=actor.triangles+' triangles · '+actor.calls+' draws · '+action.id+' · '+Math.round(angle*180/Math.PI)+'°';
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+  addEventListener('pagehide',e=>{if(!e.persisted)actor.dispose();});
+}catch{status.textContent='Static preview. The 3D viewer needs WebGL 2.';}
+</script></html>
