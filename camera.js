@@ -70,7 +70,7 @@ const RediCamera = (() => {
   const icon = name => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[name]}"/></svg>`;
   const button = (name, label) => `<button data-cam="${name}" aria-label="${label}" title="${label}">${icon(name)}</button>`;
 
-  function open(test = false, treeLink = false) {
+  function open(test = false, treeLink = false, partyLink = false) {
     if (session) return;
     const root = document.createElement('dialog');
     root.id = 'redi-camera'; root.lang = lang; root.dir = lang === 'ar' ? 'rtl' : 'ltr';
@@ -100,7 +100,7 @@ const RediCamera = (() => {
           ${button('plus', L('Bigger', 'كبّر'))}${button('minus', L('Smaller', 'صغّر'))}
         </div>
         <div class="lock" role="status"></div>
-        <div class="notice" role="status"></div>
+        <div class="count" role="status" hidden></div><div class="notice" role="status"></div>
         <div class="problem">
           <h2></h2><p></p>
           <button data-cam="retry">${L('Try camera again', 'جرّب الكاميرا تاني')}</button>
@@ -142,7 +142,9 @@ const RediCamera = (() => {
         <button data-cam="lights">${icon('lights')}<span></span></button>
       </div>
       <footer>
-        <div class="modes"><button data-cam="photo">${L('Photo', 'صورة')}</button><button data-cam="video">${L('Video', 'فيديو')}</button></div>
+        <div class="modes">
+          <button data-cam="party" aria-pressed="${!test && !treeLink}">${L('Xmas','العيد')}</button>
+          <button data-cam="timer" aria-label="${L('Self-timer','مؤقت التصوير')}">◷</button><button data-cam="photo">${L('Photo', 'صورة')}</button><button data-cam="video">${L('Video', 'فيديو')}</button></div>
         <div class="shoot">
           ${button('pose', L('Change pose', 'غيّر الحركة'))}
           <button data-cam="shutter"></button>
@@ -188,7 +190,7 @@ const RediCamera = (() => {
     }
     setView(1, .5, .5);
     const canRecord = !!(window.MediaRecorder && canvas.captureStream);
-    let state, facing = 'environment', mirrored = false, video = (test || treeLink) && canRecord, source, pin, mic;
+    let state, facing = test || treeLink ? 'environment' : 'user', mirrored = false, video = (test || treeLink) && canRecord, source, pin, mic;
     let lock = '', manualOff = false, lostSince = 0;
     let audio, sounds = false, music = false, loadingSound = '';
     const badge = find('.lock');
@@ -205,7 +207,7 @@ const RediCamera = (() => {
     }
     const santaLabel=find('[data-cam=santa] span');
     const tray=find('.tricks'), styles=L(['Lights','Gold','Ice','Rainbow'],['إضاءة','ذهبي','ثلج','ألوان']);
-    let lastStyle=-1,restoreSanta=treeLink?'smart':'off',restoreHats=false,showRedi=true,treeOff=false,trickTimer;
+    let lastStyle=-1,restoreSanta=treeLink||partyLink?'smart':'off',restoreHats=false,showRedi=true,treeOff=false,trickTimer;
     const poseLabels=L({behind:'Behind',sit:'Sitting',hug:'Hug',beside:'Beside',wave:'Wave'},
       {behind:'وراكم',sit:'قاعد',hug:'حضن',beside:'جنبكم',wave:'ترحيب'});
     const checking=()=>!!(trees.id || santa.mode!=='off' || santa.hats) && santa.detecting;
@@ -313,7 +315,7 @@ const RediCamera = (() => {
       find('footer').hidden = !live && !rec && next !== 'review';
       find('.tools').hidden = !live && !(rec && test);
       control('flip').hidden=rec;
-      control('video').textContent=video && !mic && !music && !sounds?L('Video · Silent','فيديو صامت'):L('Video','فيديو');
+      control('video').textContent=L('Video','فيديو');
       find('.problem').hidden = next !== 'error';
       find('.actions').hidden = next !== 'review';
       find('.shoot').hidden = !live && !rec;
@@ -354,7 +356,57 @@ const RediCamera = (() => {
       stop(mic); mic = null; micPending = false;
       if (navigator.audioSession) try { navigator.audioSession.type = actx ? 'playback' : 'auto'; } catch {}
     }
+    const shutter = control('shutter'), count = find('.count');
+    let holiday = !test && !treeLink, delay = 0, tick, held, press, quick;
+    root.classList.toggle('event', holiday);
+    function cancelTimer() {
+      clearInterval(tick); tick = null; count.hidden = true;
+    }
+    function capture() {
+      if (tick) { cancelTimer(); return; }
+      if (!delay || state !== 'live') { shoot(); return; }
+      let left = delay;
+      count.hidden = false; count.textContent = left;
+      tick = setInterval(() => {
+        if (--left) { count.textContent = left; return; }
+        cancelTimer();
+        if (state === 'live' && !shutter.disabled) shoot();
+      }, 1000);
+    }
+    // Draw after zoom so the event frame stays fixed in every export.
+    function festive(w,h,now) {
+      const u = Math.min(w,h)/400;
+      g.save();
+      g.scale(u,u); w/=u; h/=u;
+      for (let i=0;i<44;i++) {
+        const x = (i*73.13%100)/100*w;
+        const y = ((i*31.7 + now*(.009+i%4*.004))%(h+8))-4;
+        if (x>w*.12 && x<w*.88 && y>32 && y<h-48) continue;
+        g.fillStyle = i%3 ? '#ffffffdf' : '#ffe49e';
+        g.beginPath(); g.arc(x,y,1+i%3*.6,0,Math.PI*2); g.fill();
+      }
+      for (const side of [0,1]) {
+        g.save();
+        if (side) {g.translate(w,0); g.scale(-1,1);}
+        for (let i=0;i<4;i++) {
+          const x=16+i*23, y=[43,23,31,12][i];
+          g.fillStyle='#ffdfa0'; g.fillRect(x,0,1,y);
+          g.fillStyle=['#c80d28','#ffda82','#128362','#ffda82'][i];
+          g.beginPath(); g.arc(x,y,8-i,0,Math.PI*2); g.fill();
+          g.fillStyle='#ffffffac'; g.fillRect(x-3,y-4,2,3);
+        }
+        g.restore();
+      }
+      g.translate(w/2,h-31);
+      g.fillStyle='#920017ed'; g.strokeStyle='#ffdb88'; g.lineWidth=1.2;
+      g.beginPath(); g.moveTo(-109,0); g.lineTo(-96,-15); g.lineTo(96,-15);
+      g.lineTo(109,0); g.lineTo(96,15); g.lineTo(-96,15); g.closePath(); g.fill(); g.stroke();
+      g.fillStyle='white'; g.font='bold 13px system-ui'; g.textAlign='center'; g.direction='ltr';
+      g.fillText('KW RED  ✦  Christmas 2026',0,4.5,184);
+      g.restore();
+    }
     function release(keepMic = false) {
+      cancelTimer(); clearTimeout(held); press = quick = null;
       generation++;
       if (!keepMic) releaseMic();
       audio?.stop(); loadingSound = ''; stop(feed.srcObject); feed.srcObject = null;
@@ -393,6 +445,14 @@ const RediCamera = (() => {
       if (restoreSanta!=='off') santa.select(restoreSanta);
       if (restoreHats) santa.toggleHats(true);
       source = input; badge.textContent = ''; mode('live');
+      if (partyLink && santa.mode==='smart') {
+        message(L('Raise both hands for snow · Wave together for hearts','ارفع إيديك للتلج · لوّحوا مع بعض للقلوب'),4200);
+        return;
+      }
+      if (!test && !treeLink && !video && canRecord) {
+        message(L('Tap for photo · Hold for silent video','دوس للصورة · دوس مطوّل لفيديو صامت'),3500);
+        return;
+      }
       if (treeLink && !mirrored && santa.mode==='smart') {
         message(L('Frame the tree · Raise both hands for snow','خلّي الشجرة في الكادر · ارفع إيديك الاتنين للتلج'), 3800);
         return;
@@ -570,7 +630,7 @@ const RediCamera = (() => {
       pos.talking = sounds && video && audio.talking();
       if (!trees.hint() && (trees.id || (!recording?.trees && (lock !== 'lost' || now - lostSince < 100)))) {
         const actor = trees.id ? (santa.detecting ? null : trees.draw(g,pos,now))
-          : santa.mode==='off' ? pos : {...pos,x:.81,y:.91,size:.21};
+          : santa.mode==='off' ? pos : {...pos,x:.81,y:holiday?.80:.91,size:.21};
         santa.draw(g,now,actor?.tree,true);
         if (actor && actor!==pos) {
           // Reserve the opposite edge for KWREDi, clear of the whole group.
@@ -596,6 +656,8 @@ const RediCamera = (() => {
         const cw = w / view.zoom, ch = h / view.zoom;
         g.drawImage(canvas, view.x * w - cw / 2, view.y * h - ch / 2, cw, ch, 0, 0, w, h);
       }
+      if (holiday) festive(w,h,now);
+      if (recording) shutter.style.setProperty('--elapsed', Math.min(360,360*(now-recording.start)/(limit*1000))+'deg');
       if (recording) title.textContent = '● 00:' + String(Math.floor((now - recording.start) / 1000)).padStart(2, '0');
       return true;
     }
@@ -787,6 +849,7 @@ const RediCamera = (() => {
     }
     function resize(k) { if(santa.mode!=='off') { santa.resize(k); return; } pos.size = clamp(pos.size * k, 0.14, 1.25); }
     function action(name) {
+      if (tick && name !== 'shutter') cancelTimer();
       if (name === 'close') { close(); return; }
       if (name === 'retry' || name === 'retake') {
         control('retry').textContent = L('Try camera again', 'جرّب الكاميرا تاني');
@@ -854,6 +917,13 @@ const RediCamera = (() => {
           treeUI(); control('trees').focus();
           message(name === 'auto' ? L('Frame the whole tree','خلّي الشجرة كلها في الكادر') : '');
           break;
+        case 'party':
+          holiday = !holiday; root.classList.toggle('event',holiday); control(name).setAttribute('aria-pressed', String(holiday)); break;
+        case 'timer':
+          delay = delay === 0 ? 3 : delay === 3 ? 10 : 0;
+          control(name).textContent = delay ? delay+'s' : '◷';
+          control(name).setAttribute('aria-pressed', String(!!delay));
+          message(delay ? L('Tap shutter · Tap again to cancel','دوس للتصوير · دوس تاني للإلغاء') : L('Timer off','المؤقت مقفول')); break;
         case 'photo': if (!micPending && !loadingSound) { releaseMic(); audio?.stop(); video = false; mode('live'); } break;
         case 'video':
           if (!canRecord) { noVideo(); break; }
@@ -878,16 +948,46 @@ const RediCamera = (() => {
           if (pin) { unpin(); manualOff = true; message(L('Unpinned', 'تم إلغاء التثبيت')); }
           else { message(''); arm(); }
           break;
-        case 'shutter': shoot(); break;
+        case 'shutter': capture(); break;
       }
     }
     // The home tile opens on pointerup. Its compatibility click can land on
     // the shutter if a camera starts immediately on a previously trusted site.
     let touched = false;
     root.onpointerdown = () => { touched = true; };
+    // Handle pointer taps here. Leave keyboard and assistive clicks to the button.
+    shutter.oncontextmenu = e => e.preventDefault();
+    shutter.onpointerdown = e => {
+      if (!e.isPrimary || e.button !== 0 || shutter.disabled) return;
+      press = e.pointerId; shutter.setPointerCapture(press);
+      if (state !== 'live' || delay || video || !canRecord) return;
+      held = setTimeout(() => {
+        if (state !== 'live' || shutter.disabled || video || press == null) return;
+        sounds = music = false; audio?.stop();
+        video = true;
+        shoot();
+        quick = recording;
+        video = false;
+        if (!quick && state === 'live') mode('live');
+      }, 350);
+    };
+    function endPress(e) {
+      if (press !== e.pointerId) return;
+      clearTimeout(held); press = null;
+      if (quick) {
+        if (quick === recording) {
+          const take = quick;
+          setTimeout(() => { if (recording === take) finish(); },
+            Math.max(0,500-performance.now()+take.start));
+        }
+        quick = null;
+      } else if (e.type === 'pointerup' && !shutter.disabled) capture();
+    }
+    shutter.onpointerup = shutter.onpointercancel = shutter.onlostpointercapture = endPress;
     root.onclick = e => {
       if (e.detail && !touched) return;
       const b = e.target.closest('button');
+      if (b === shutter && e.detail) return;
       if (b && !b.disabled) action(b.dataset.cam);
     };
     // Recording dimensions stay fixed if the phone rotates. Ignore letterboxing.
@@ -960,12 +1060,17 @@ const RediCamera = (() => {
     root.onkeydown = e => {
       if (e.key === 'Escape') { e.preventDefault(); close(); return; }
       if (e.target !== canvas) return;
-      if (e.key === 'Enter' || e.key === ' ') shoot();
+      if (e.key === 'Enter' || e.key === ' ') capture();
       else if (e.key.startsWith('Arrow')) move(pos.x + (e.key === 'ArrowRight' ? 0.03 : e.key === 'ArrowLeft' ? -0.03 : 0), pos.y + (e.key === 'ArrowDown' ? 0.03 : e.key === 'ArrowUp' ? -0.03 : 0));
       else return;
       e.preventDefault();
     };
-    if (treeLink) {
+    if (partyLink) {
+      mode('error');
+      find('h2').textContent = 'KW RED ✦ Christmas 2026';
+      find('.problem p').textContent = L('Tap for a photo or hold for silent video. Choose Video to turn on your mic.', 'دوس للصورة أو دوس مطوّل لفيديو صامت. اختار فيديو علشان تشغّل المايك.');
+      control('retry').textContent = L('Open selfie camera','افتح كاميرا السيلفي');
+    } else if (treeLink) {
       mode('error');
       find('h2').textContent = L('Light up the trees','نوّر الشجر');
       find('.problem p').textContent = L('Point at the red bow, frosted tree or lobby display. Leave room for the star above the tree.', 'وجّه الكاميرا ناحية شجرة الفيونكة أو التلج أو المدخل. سيب مساحة للنجمة فوق الشجرة.');

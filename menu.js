@@ -240,7 +240,7 @@ function drawDock() {
   const md = missionsDone(), P = player(), tile = (b, c1, c2, e, label, face, bd, bc) => { body3d(b, 20, c1, c2, e, 8, cx => { face(cx, b.y + 27); fitTxt(label, cx, b.y + b.h - 13, 14, b.w - 10, '#fff', 'center', false, 700); }, { gloss: 0.28 }); if (bd) badge(b.x + b.w - 14, b.y + 3, bd, bc); };
   tile(B.shop, '#ff4a5e', '#b40101', '#6a000c', L('Shop', 'المحل'), (x, y) => bagIcon(x, y, 36), shopHot() ? L('NEW', 'جديد') : '', '#12713a');
   tile(B.daily, '#ff9d3d', '#c9530f', '#7a2f00', L('Missions', 'المهام'), (x, y) => { ico('calendar', x - 12, y, 32); fitTxt(`${md}/3`, x + 20, y + 1, 18, 34, '#fff', 'center', true); }, md < 3 ? '!' : '✓', md < 3 ? '#ff3045' : '#12713a');
-  tile(B.camera, '#1fd4bd', '#007368', '#003f3b', L('Camera', 'الكاميرا'), (x, y) => ico('camera', x, y, 39), '');
+  tile(B.camera, '#ff5860', '#b40101', '#600014', L('Camera', 'الكاميرا'), (x, y) => { ico('camera', x, y, 42); ctx.save(); ctx.fillStyle='#ffdf77'; star(x+21,y-12,6+Math.sin(frames*.065),4); ctx.restore(); }, 'AR', '#08745b');
   tile(B.board, '#4a9bff', '#1d57c9', '#0e2f78', L('Leaders', 'الأبطال'), (x, y) => ico('trophy', x, y, 36), '');
   tile(B.box, '#a07bff', '#5a2fc0', '#2f1470', L('Prizes', 'الهدايا'), (x, y) => { ctx.save(); ctx.translate(x, y); if (P.boxes > 0 && frames % 90 < 26) ctx.rotate(Math.sin(frames * 1.1) * 0.2); ico('gift', 0, 0, 36); ctx.restore(); }, P.boxes > 0 ? String(P.boxes) : '');
 }

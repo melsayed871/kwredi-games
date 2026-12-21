@@ -55,13 +55,13 @@ addEventListener('error', e => {
 <script src="players.js?v=15"></script>
 <script src="board.js?v=15"></script>
 <script src="wares.js?v=15"></script>
-<script src="menu.js?v=19"></script>
+<script src="menu.js?v=32"></script>
 <script src="shop.js?v=15"></script>
-<link rel="stylesheet" href="camera.css?v=31">
+<link rel="stylesheet" href="camera.css?v=32">
 <script src="tracking.js?v=27"></script>
 <script src="trees.js?v=30"></script>
-<script src="santa/effect.js?v=31"></script>
-<script src="camera.js?v=31"></script>
+<script src="santa/effect.js?v=32"></script>
+<script src="camera.js?v=32"></script>
 <script>
 'use strict';
 // ===================== PLATFORM LAYER =====================
@@ -2712,7 +2712,8 @@ function draw() {
 
 refit();
 requestAnimationFrame(loop);
-if (new URLSearchParams(location.search).get('pin-test') === '1') RediCamera.open(true);
+if (new URLSearchParams(location.search).get('christmas') === '1') RediCamera.open(false,false,true);
+else if (new URLSearchParams(location.search).get('pin-test') === '1') RediCamera.open(true);
 else if (new URLSearchParams(location.search).get('trees') === '1') RediCamera.open(false,true);
 else { crewSend('view'); menuHello(); }
 try { if (!window.KWLOST) sessionStorage.removeItem('kst-retry'); } catch (e) {}

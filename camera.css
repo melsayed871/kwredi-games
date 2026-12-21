@@ -210,3 +210,36 @@
 @media (orientation:landscape) {
   #redi-camera #santa-list { max-height:calc(100dvh - 16px); left:88px; width:min(50vw,328px) }
 }
+#redi-camera .modes button {padding:0 11px;font-size:14px}
+#redi-camera .modes [data-cam=party][aria-pressed=true] {background:#a50922;color:white}
+#redi-camera [data-cam=timer] {font:700 17px system-ui}
+#redi-camera [data-cam=shutter] {touch-action:none;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none;box-shadow:0 0 0 3px #ffffff28}
+#redi-camera[data-state=recording] [data-cam=shutter] {border:0;background:radial-gradient(circle,#101018 60%,transparent 62%),conic-gradient(#ff394b var(--elapsed,0deg),#fff 0)}
+#redi-camera[data-state=recording] [data-cam=shutter]::before {background:#ff394b}
+#redi-camera .count {position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;z-index:6;font:bold 100px system-ui;text-shadow:0 3px 20px #000}
+@media (orientation:landscape) {
+  #redi-camera .modes {display:grid;grid-template-columns:1fr 1fr}
+  #redi-camera .modes button {padding:0 3px;font-size:12px}
+  #redi-camera .modes [data-cam=photo],#redi-camera .modes [data-cam=video] {grid-column:span 2;min-height:34px}
+  #redi-camera .shoot {gap:3px}
+}
+@media (orientation:portrait) {
+  #redi-camera .notice {bottom:74px;text-align:center}
+  #redi-camera.has-tricks[data-state=live] .notice {bottom:120px}
+  #redi-camera .modes button {padding:0 6px;font-size:13px}
+  #redi-camera .effect-triggers {padding:0 6px}
+  #redi-camera .effect-triggers button {max-width:calc((100vw - 222px)/2);min-width:46px;padding:1px 3px}
+}
+@media (orientation:portrait) and (max-width:359px) {
+  #redi-camera .modes button {min-width:42px;padding:0 4px;font-size:12px}
+}
+/* Leave the event ribbon visible under the live action buttons. */
+@media (orientation:portrait) {
+  #redi-camera.event .tricks {bottom:calc(216px + env(safe-area-inset-bottom))}
+  #redi-camera.event[data-state=recording] .tricks {bottom:calc(152px + env(safe-area-inset-bottom))}
+  #redi-camera.event.has-tricks .notice {bottom:auto;top:calc(64px + env(safe-area-inset-top));max-width:66%}
+}
+@media (orientation:landscape) {
+  #redi-camera.event .tricks {bottom:62px}
+  #redi-camera.event.has-tricks .notice {bottom:116px}
+}

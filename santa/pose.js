@@ -97,7 +97,12 @@ async function init() {
           for(let j=0;j<probs.length;j++) if(probs[j]>union[j]) union[j]=probs[j];
           const feet=body.slice(29,33).filter(p=>p.visibility>.56 && p.y<=1.02).sort((a,b)=>b.y-a.y)[0];
           people.push({x:(left.x+right.x)/2,y:(left.y+right.y)/2,width,nose:body[0],floor:feet?.y,
-            raised:[15,16].filter(j=>body[j].visibility>.62 && body[j].y<body[0].y && body[j].y>0).length,
+            raised:[15,16].filter(j=>{
+              const wrist=body[j], elbow=body[j-2], shoulder=body[j-4];
+              return wrist.visibility>.62 && wrist.y>0 && wrist.x>0 && wrist.x<1 &&
+                wrist.y<Math.min(body[0].y,shoulder.y-.08*width*w/h) &&
+                (elbow.visibility<.45 || wrist.y<elbow.y);
+            }).length,
             eyes:eyeLine(body[2],body[5],w,h),seated:seated(body,result.worldLandmarks?.[i])});
         });
       });
@@ -136,11 +141,13 @@ async function init() {
       const alpha=new Uint8ClampedArray(union.length*4);
       for(let i=0;i<union.length;i++){
         let p=union[i];
-        if(p<.6 && i>2*w && i<union.length-2*w && i%w>1 && i%w<w-2){
-          p=Math.max(p,union[i-2],union[i+2],union[i-2*w],union[i+2*w],
-            union[i-w-1],union[i-w+1],union[i+w-1],union[i+w+1]);
+        // Feather uncertain boundaries without copying a hard two-pixel halo.
+        if(i>=w && i<union.length-w && i%w && i%w<w-1){
+          const near=(union[i-1]+union[i+1]+union[i-w]+union[i+w])*.25;
+          p=.68*p+.32*near;
         }
-        alpha[4*i+3]=(p-.13)*710;
+        const coverage=Math.max(0,Math.min(1,(p-.12)/.54));
+        alpha[4*i+3]=255*coverage*coverage*(3-2*coverage);
       }
       self.postMessage({people,mask:new ImageData(alpha,w,h)},[alpha.buffer]);
     } catch { self.postMessage({failed:true}); }
