@@ -19,7 +19,8 @@ async function run(engine) {
     await page.route(/^https?:/,r=>{
       const url=r.request().url();
       if (process.env.CHECK_SANTA && (url.includes('storage.googleapis.com') || url.includes('cdn.jsdelivr.net'))) {
-        const file=url.endsWith('.task')?'pose.task':'deps/node_modules/@mediapipe/tasks-vision/wasm/'+url.split('/').pop();
+        if (url.endsWith('.tflite') && !fs.existsSync(path.join(fixtures,'face.tflite'))) return r.fulfill({status:404});
+        const file=url.endsWith('.tflite')?'face.tflite':url.endsWith('.task')?'pose.task':'deps/node_modules/@mediapipe/tasks-vision/wasm/'+url.split('/').pop();
         return r.fulfill({path:path.join(fixtures,file),headers:{'Access-Control-Allow-Origin':'*','Cross-Origin-Resource-Policy':'cross-origin'}});
       }
       if (!url.startsWith(root)) return r.fulfill({status:204});

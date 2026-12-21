@@ -191,6 +191,7 @@ const RediCamera = (() => {
       control('santa').setAttribute('aria-expanded', String(show));
       for(const b of santaList.children) b.setAttribute('aria-pressed',String(b.dataset.cam==='santa-'+santa.mode || b.dataset.cam===santa.mode));
     }
+    const santaLabel=find('[data-cam=santa] span');
     const tray=find('.tricks'), styles=L(['Lights','Gold','Ice','Rainbow'],['إضاءة','ذهبي','ثلج','ألوان']);
     let lastStyle=-1,restoreSanta='off',treeOff=false,trickTimer;
     const trickButtons=['gift','dance','snow','hearts'].map(control);
@@ -209,10 +210,13 @@ const RediCamera = (() => {
       const id = trees.id, placing = trees.hint();
       const label = id ? L('Tree ','شجرة ') + id : L('Trees','الشجر');
       if (treeLabel.textContent !== label) treeLabel.textContent = label;
+      const groupHug=santa.mode==='hug' && santa.guest?.count>1;
+      const santaText=groupHug?L('Group hug','حضن جماعي'):L('Santa','بابا نويل');
+      if(santaLabel.textContent!==santaText) santaLabel.textContent=santaText;
       const info = placing || (trees.lost ? L('Find the tree again','رجّع الشجرة في الكادر')
         : trees.weak && source === feed ? L('Hold still · No tracking','ثبّت الموبايل · بدون تتبّع')
         : santa.loading ? L('Loading Santa…','بنجهّز بابا نويل…')
-        : id && santa.detecting ? L('Checking for people…','بندور على الأشخاص…')
+        : (id || santa.mode==='hug') && santa.detecting ? L('Checking for people…','بندور على الأشخاص…')
         : id && santa.needsTap ? L('Tap between shoulders to hide lights','دوس بين الكتفين لإخفاء الأنوار')
         : santa.mode==='hug' && santa.status==='search' ? L('Face the camera or tap between shoulders','بص للكاميرا أو دوس بين الكتفين')
         : santa.mode==='hug' && santa.status==='fallback' ? L('Tap between the shoulders','دوس بين الكتفين')
@@ -227,7 +231,7 @@ const RediCamera = (() => {
         lastStyle=trees.style;
         find('[data-cam=lights] span').textContent=styles[lastStyle];
       }
-      const usable=!(placing || trees.lost || santa.loading || (id && santa.detecting) || loadingSound || micPending);
+      const usable=!(placing || trees.lost || santa.loading || ((id || santa.mode==='hug') && santa.detecting) || loadingSound || micPending);
       control('shutter').disabled=state==='live' && !usable;
       root.classList.toggle('has-tricks', !tray.hidden);
       const tool=santa.mode==='off'?'KWREDi':L('Santa','بابا نويل');
@@ -311,7 +315,7 @@ const RediCamera = (() => {
       treeUI();
       control('pin').setAttribute('aria-pressed', String(!!pin));
       control('pin').disabled = state === 'recording' && lock === 'locked';
-      control('shutter').disabled = !rec && !!(micPending || loadingSound || trees.hint() || trees.lost || santa.loading || (trees.id && santa.detecting));
+      control('shutter').disabled = !rec && !!(micPending || loadingSound || trees.hint() || trees.lost || santa.loading || ((trees.id || santa.mode==='hug') && santa.detecting));
       control('shutter').setAttribute('aria-label', rec ? L('Stop recording', 'وقف التسجيل') : video ? L('Record video', 'سجّل فيديو') : L('Take photo', 'خد صورة'));
       root.classList.toggle('video', video);
       control('photo').setAttribute('aria-pressed', String(!video));
@@ -532,26 +536,23 @@ const RediCamera = (() => {
       }
       // A lost landmark is never replaced with a new one behind the user's back.
       pos.talking = sounds && video && audio.talking();
-      if (trees.id) {
-        const actor = santa.detecting ? null : trees.draw(g,pos,now);
-        santa.draw(g,now,actor?.tree);
-        if (actor) {
+      if (!trees.hint() && (trees.id || (!recording?.trees && (lock !== 'lost' || now - lostSince < 100)))) {
+        const actor = trees.id ? (santa.detecting ? null : trees.draw(g,pos,now))
+          : santa.mode==='off' ? pos : {...pos,x:.81,y:.91,size:.21};
+        santa.draw(g,now,actor?.tree,true);
+        if (actor && actor!==pos) {
+          // Reserve the opposite edge for KWREDi, clear of the whole group.
           const guest=santa.guest;
-          // Give KWREDi a patch of floor beside the guest, clear of their legs.
-          if(guest){
-            const side=guest.dir;
-            const space=side>0?1-guest.x:guest.x;
-            const spread=Math.min(space*.69,Math.max(.21,guest.width*1.44));
-            actor.x=clamp(guest.x+side*spread,.11,.89);
+          if(guest) {
+            const room=guest.dir>0?1-guest.hi:guest.lo;
+            actor.x=guest.dir>0?1-room*.49:room*.49;
             if(guest.floor) actor.y=clamp(guest.floor-.008,.32,.96);
-            actor.size=Math.min(actor.size,.29);
+            actor.size=Math.min(actor.size,clamp(room*.92,.13,.27));
           }
-          actor.x=clamp(actor.x,.11,.89);actor.y=Math.min(.966,actor.y);
-          drawCharacter(canvas,actor,now);
+          actor.x=clamp(actor.x,.095,.905);actor.y=Math.min(.966,actor.y);
         }
-      } else if (!trees.hint() && !recording?.trees && (lock !== 'lost' || now - lostSince < 100)) {
-        santa.draw(g,now,null);
-        drawCharacter(canvas, santa.mode==='off'?pos:{...pos,x:.81,y:.91,size:.21}, now);
+        if(actor) drawCharacter(canvas,actor,now);
+        santa.foreground(g);
       }
       // Ease button steps while filming. The same canvas supplies preview, JPEG and video.
       if (targetZoom !== view.zoom) {
@@ -716,7 +717,7 @@ const RediCamera = (() => {
       if (recording) { finish(); return; }
       if (state !== 'live' || micPending || loadingSound) return;
       treeMenu(false);
-      if (trees.hint() || trees.lost || santa.loading || (trees.id && santa.detecting)) { treeUI(); return; }
+      if (trees.hint() || trees.lost || santa.loading || ((trees.id || santa.mode==='hug') && santa.detecting)) { treeUI(); return; }
       const autoPin = !trees.id && santa.mode==='off' && video && source === feed && !mirrored && !manualOff;
       if (autoPin && !pin) arm();
       lastDraw = -Infinity;
@@ -724,7 +725,7 @@ const RediCamera = (() => {
         message(L('Waiting for camera…', 'مستنيين الكاميرا…'));
         return;
       }
-      if (trees.lost || (trees.id && santa.detecting)) {treeUI();return;}
+      if (trees.lost || ((trees.id || santa.mode==='hug') && santa.detecting)) {treeUI();return;}
       if (lock === 'lost' || (test && autoPin && !pin)) {
         message(L('Tap a printed detail before recording', 'دوس على تفصيلة مطبوعة قبل التسجيل'));
         return;
@@ -802,7 +803,7 @@ const RediCamera = (() => {
           santa.select(name==='santa-off'?'off':name);
           tray.removeAttribute('data-playing');
           control('santa').focus(); treeUI();
-          message(name==='santa-off'?'':L('Tap between shoulders · + / − to size Santa','دوس بين الكتفين · غيّر حجم بابا نويل بعلامات + و −'),3200);
+          message(name==='santa-off'?'':L('Face the camera together · Leave room on one side','بصوا للكاميرا مع بعض · سيبوا مساحة على جنب'),3200);
           break;
         case 'auto': case 'off': case 'tree1': case 'tree2': case 'tree3':
           unpin(); manualOff = false; treeOff=name==='off';santa.clearGuest();

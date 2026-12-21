@@ -104,11 +104,14 @@ function fit(points, model) {
 }
 function detect(frame,models) {
   let best;
-  for (const scale of [0.62,0.78,0.5,1,0.4]) {
+  for (const scale of [0.62,0.78,0.5,1,0.4,1.26,1.55]) {
     const points=features(frame,scale,320);
     for (const model of models) {
       const hit=fit(points,model);
       if (!hit || hit.score <= (best?.score || 0)) continue;
+      // Window details help in the lobby but require stronger agreement
+      // than a model composed purely of ornament and branch patches.
+      if (model.lobby && hit.score<10) continue;
       best={...hit,id:model.id,other:model.other,x:hit.x/(scale*frame.width),y:hit.y/(scale*frame.height),height:hit.height/(scale*frame.height)};
     }
     if (best?.score>=24) break;
@@ -117,7 +120,7 @@ function detect(frame,models) {
 }
 if (typeof module !== 'undefined') module.exports={features,decode,detect};
 else {
-  importScripts('tree-data.js?v=27');
+  importScripts('tree-data.js?v=30');
   const models=treeViews.map(decode);
   self.onmessage=({data})=>self.postMessage(detect(data,models));
 }

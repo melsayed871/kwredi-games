@@ -1,5 +1,5 @@
 // Santa is rendered to a small transparent 3D surface. The final camera
-// canvas composites the tree, Santa, the real foreground and then KWREDi.
+// canvas composites the tree, Santa, the real foreground and KWREDi, with people in front.
 'use strict';
 function makeNoelEffect() {
   const sample=document.createElement('canvas'), mask=document.createElement('canvas');
@@ -19,7 +19,67 @@ function makeNoelEffect() {
   let mode='off',actor,worker,ready=false,manual,person,seen,loading,failed;
   let next=0,scale=1,last=-Infinity,epoch=0,started=0,image,stillDone=false;
   const clamp=(a,b,c)=>Math.max(b,Math.min(c,a));
+  let guests=[], sideSince=0;
+  // Follow the outside shoulder of the group. Keep the same side when the
+  // camera wobbles or one guest disappears briefly behind another.
+  function group(data,now) {
+    const {width:w,height:h}=data.mask;
+    mask.width=w; mask.height=h;
+    matte.putImageData(data.mask,0,0);
+    const old=guests.slice(), current=[];
+    for(const p of data.people) {
+      const distance=q=>Math.hypot(q.nose.x-p.nose.x,(q.nose.y-p.nose.y)*h/w);
+      old.sort((a,b)=>distance(a)-distance(b));
+      const match=old[0] && distance(old[0])<Math.max(.05,p.width*.61) ? old.shift() : null;
+      if(match) {
+        const rate=p.estimated ? .35 : .65;
+        p.width=match.width+(p.width-match.width)*rate;
+        if(!p.floor && p.estimated) p.floor=match.floor;
+      }
+      current.push({...p,time:now});
+    }
+    for(const p of old) {
+      if(now-p.time<380 && current.length<6 && !current.some(q=>Math.abs(q.x-p.x)<p.width*.6))
+        current.push({...p,estimated:true});
+    }
+    guests=current.sort((a,b)=>a.x-b.x);
+    // Add an opaque face core even when a backlit segmentation edge is weak.
+    // A guest with only a face observation gets a conservative body reserve.
+    for(const p of guests) {
+      const r=p.width*w, x=p.x*w, y=p.y*h;
+      if(p.estimated || p.nose.visibility>.45){
+        matte.beginPath();
+        matte.ellipse(p.nose.x*w,p.nose.y*h,r*.35,r*.46,0,0,Math.PI*2);
+        matte.fill();
+      }
+      // Seal the neckline and both shoulders so a red sleeve cannot
+      // bleed through a dark coat when the detector only sees the face.
+      matte.beginPath();
+      matte.ellipse(x,y+r*.19,r*(p.estimated ? .68 : .57),r*.49,0,0,Math.PI*2);
+      matte.fill();
+      if(p.estimated){
+        matte.beginPath();
+        matte.ellipse(x,y+r*1.06,r*.61,r*1.32,0,0,Math.PI*2);
+        matte.fill();
+        matte.fillRect(x-r*.41,y+1.65*r,r*.82,Math.max(0,Math.min(r*2.25,(p.floor||1)*h-y-r*1.65)));
+      }
+    }
+    const left=guests[0], right=guests.at(-1);
+    const lo=left.x-left.width*.57,hi=right.x+right.width*.57;
+    let dir=person?.dir || (lo>1-hi?1:-1);
+    const room=dir===1?lo:1-hi, other=dir===1?1-hi:lo;
+    if(other>room+.14 && (room<.15 || now-sideSince>850)){dir=-dir;sideSince=now;}
+    const edge=dir===1?left:right;
+    const nearest=guests.filter(p=>!p.estimated).sort((a,b)=>Math.abs(edge.x-a.x)-Math.abs(edge.x-b.x))[0];
+    const floor=edge.floor || (nearest?.floor ? edge.y+nearest.floor-nearest.y : null);
+    const rate=person && person.dir===dir && Math.abs(edge.x-person.x)<.15 ? .56 : 1;
+    const smooth=(key,value)=>value==null ? null : value*rate+(person?.[key]??value)*(1-rate);
+    person={dir,count:guests.length,lo,hi,x:smooth('x',edge.x),y:smooth('y',edge.y),
+      width:smooth('width',edge.width),floor:smooth('floor',floor)};
+    seen=now;
+  }
   function reset() {
+    guests=[]; sideSince=0;
     epoch++; serial++; thrown=-Infinity; trick=''; sheets.clear(); slow=previous=0; sheet=null; mode='off'; person=manual=image=null;
     worker?.terminate(); worker=null; checked=prepared=false; ready=loading=stillDone=failed=false;
     actor?.dispose(); actor=null; last=-Infinity; scale=1; next=0;
@@ -27,7 +87,7 @@ function makeNoelEffect() {
   function track() {
     const token=epoch; jobStart=performance.now();
     try {
-      const job=worker=new Worker('santa/pose.js?v=27');
+      const job=worker=new Worker('santa/pose.js?v=30');
       function fail() {
         if(token!==epoch) return;
         job.terminate(); worker=null; ready=false; failed=true;
@@ -40,27 +100,7 @@ function makeNoelEffect() {
         if(data.ready)return;
         checked=true;
         if(data.empty)return;
-        const {left,right}=data;
-        const x=(left.x+right.x)/2, y=(left.y+right.y)/2;
-        const size=Math.hypot(left.x-right.x,(left.y-right.y)*data.mask.height/data.mask.width);
-        if(size<.038) return;
-        const f=person && Math.abs(x-person.x)<.14 ? .62 : 1;
-        const feet=data.feet;
-        const floor=feet && feet.visibility>.62 && feet.y<1.02?feet.y:null;
-        const smooth=(v,old)=>old+(v-old)*f;
-        person={dir:x<.43?-1:x>.57?1:(person?.dir||1),x:smooth(x,person?.x??x),y:smooth(y,person?.y??y),width:smooth(size,person?.width??size),floor:floor?smooth(floor,person?.floor??floor):null};
-        mask.width=data.mask.width; mask.height=data.mask.height;
-        matte.putImageData(data.mask,0,0);
-        // Retain the face even if the segmentation confidence drops in
-        // front of a bright window or the red ornaments.
-        const nose=data.nose;
-        if(nose?.visibility>.6){
-          const radius=size*mask.width;
-          matte.beginPath();
-          matte.ellipse(nose.x*mask.width,nose.y*mask.height,radius*.32,radius*.43,0,0,Math.PI*2);
-          matte.fill();
-        }
-        seen=performance.now();
+        group(data,performance.now());
       };
     } catch { failed=true; }
   }
@@ -91,17 +131,17 @@ function makeNoelEffect() {
     if(mode==='off' && !trees) return;
     if(!worker && !failed) track();
     if(manual && !still && manual.pin && manual.pin(canvas,manual)==='weak') manual.pin=null;
-    if(!still && person && now-seen>750) person=null;
+    if(!still && person && now-seen>750) {person=null;guests=[];}
     if(ready && now>=next && !(still && stillDone)) {
       const k=480/Math.max(canvas.width,canvas.height);
       // Keep the floating-point segmentation mask rows aligned on portrait frames.
       sample.width=8*Math.round(canvas.width*k/8); sample.height=8*Math.round(canvas.height*k/8);
       read.drawImage(canvas,0,0,sample.width,sample.height);
       const frame=read.getImageData(0,0,sample.width,sample.height);
-      ready=false; next=now+84; stillDone=still;
+      ready=false; next=now+(guests.length>2?125:94); stillDone=still;
       worker.postMessage(frame,[frame.data.buffer]);
     }
-    if(person || (manual && trees)) {
+    if(person || manual) {
       prepared=true;
       // Keep the unmodified subject, including their face, ahead of the tree
       // decorations and Santa's back arm. The guest is always the top layer.
@@ -191,6 +231,24 @@ function makeNoelEffect() {
     }
     g.restore();
   }
+  // Send a heart up from each guest during the group Hearts trick.
+  function groupHearts(g,t) {
+    const {width:w,height:h}=g.canvas;
+    guests.forEach((p,i)=>{
+      const phase=(t-.34-i*.12)/1.96;
+      if(phase<=0 || phase>=1) return;
+      const lift=1-Math.pow(1-phase,3);
+      const r=Math.min(.032*w,p.width*w*.15);
+      g.save();
+      g.translate(p.nose.x*w+Math.sin(phase*6+i)*r*.48,Math.max(2*r,p.nose.y*h-p.width*w*(.46+lift*.63)));
+      g.scale(r,r);g.globalAlpha=Math.min(1,phase*8,(1-phase)*5);
+      g.beginPath();g.moveTo(0,1);g.bezierCurveTo(-2,-.55,-.82,-1.6,0,-.63);
+      g.bezierCurveTo(.82,-1.6,2,-.55,0,1);
+      g.fillStyle=i%2?'#ff5879':'#ef2349';g.fill();
+      g.strokeStyle='#ffebad';g.lineWidth=.085;g.stroke();
+      g.restore();
+    });
+  }
   async function perform(name){
     const id=++serial;
     const img=frames(name);
@@ -198,12 +256,15 @@ function makeNoelEffect() {
     if(id!==serial || mode==='off')return false;
     trick=name; thrown=performance.now();last=-Infinity;return true;
   }
-  function draw(g,now,tree) {
+  function foreground(g) {
+    if(prepared) g.drawImage(layer,0,0);
+  }
+  function draw(g,now,tree,defer=false) {
     if(mode==='off' || loading) {
-      if(prepared)g.drawImage(layer,0,0);
+      if(!defer)foreground(g);
       return;
     }
-    const {width:w,height:h}=g.canvas, target=manual||person;
+    const {width:w,height:h}=g.canvas, target=person?.count>1 ? person : manual||person;
     const hug=mode==='hug', giant=mode==='giant';
     const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
     const play=trick && now>=thrown && now-thrown<clips[trick][1]*1000;
@@ -220,7 +281,7 @@ function makeNoelEffect() {
     }
     if(baked) image=activeSheet;
     if(!image || image.complete===false || !image.width){
-      if(prepared)g.drawImage(layer,0,0);
+      if(!defer)foreground(g);
       return;
     }
     const ground=tree?.base ?? h*.87;
@@ -248,6 +309,22 @@ function makeNoelEffect() {
       y=Math.min(h*.99,Math.max(y,height*1.02));
       if(!tree || target || giant) x=clamp(x,Math.min(w*.38,height*.216),w-Math.min(w*.38,height*.216));
     }
+    if(person && target===person){
+      const room=dir===1?person.lo:1-person.hi;
+      // Fit the hat and boots inside the frame. In tight groups leave the
+      // sleeve behind the last shoulder, with Santa's face on the open side.
+      const inset=Math.min(.19*w,height*.181);
+      const end=dir===1?person.lo*w:person.hi*w;
+      const reach=Math.min(height*.19,Math.max(0,room*w*.5));
+      if(person.count>1) x=end-dir*reach;
+      x=clamp(x,inset,w-inset);
+      if(hug && person.floor && scale===1) y=Math.min(person.floor*h,h*.986);
+      if(hug && person.count>1 && room*w<height*.22) {
+        const factor=clamp(room*w/(height*.22),.72,1);
+        height*=factor;
+        x=clamp(end-dir*reach,height*.14,w-height*.14);
+      }
+    }
     const k=height/195;
     g.save();g.translate(x,y);g.scale(dir*k,k);
     g.save();g.scale(1,.19);
@@ -268,16 +345,15 @@ function makeNoelEffect() {
     g.restore();
     if(play && !reduced){
       g.save();g.translate(x,y);g.scale(dir*k,k);particles(g,name,t);g.restore();
+      if(name==='hearts' && guests.length>1)groupHearts(g,t);
     }
-    if(prepared) {
-      g.drawImage(layer,0,0,w,h);
-    }
+    if(!defer)foreground(g);
   }
   function tap(x,y) {
     manual={x,y,dir:x<.5?-1:1,pin:makeScenePin(),zoom:1,roll:0};
   }
   return {select,capture,draw,reset,tap,
-    perform,
+    perform,foreground,
     get guest(){return person;},
     get detecting(){return !!worker && !checked && performance.now()-jobStart<4000;},
     get protected(){return !!(person || manual);},

@@ -18,7 +18,7 @@ function makeTreeScene() {
     if (unavailable || busy || now<next) return;
     try {
       if (!worker) {
-        const job=worker=new Worker('tree-match.js?v=27');
+        const job=worker=new Worker('tree-match.js?v=30');
         job.onmessage=e=>{
           if(worker!==job)return;
           hit=e.data;busy=false;
@@ -33,12 +33,13 @@ function makeTreeScene() {
       read.drawImage(canvas,0,0,sample.width,sample.height);
       const image=read.getImageData(0,0,sample.width,sample.height);
       worker.postMessage(image,[image.data.buffer]);
-      busy=true; next=now+500;
+      busy=true;
+      next=now+(target && !lost ? 1250 : 330);
     } catch { unavailable=true; }
   }
   function anchor(model,reference,now) {
     // Aim at the upper branches rather than a guest standing at the trunk.
-    const pin=makeScenePin(model.id===3?.23:.13);
+    const pin=makeScenePin(Math.min(.26,model.height*(model.id===3?.30:.23)));
     const pose={x:model.x,y:model.y,roll:0,zoom:1};
     const tracked=pin(reference,pose)==='locked';
     if (!target || target.id!==model.id) start=now;
@@ -49,7 +50,7 @@ function makeTreeScene() {
       const [u,v,k]=model.other, a=Math.cos(model.roll), b=Math.sin(model.roll);
       const pos={x:model.x+(a*u-b*v)*model.height/aspect,
         y:model.y+(b*u+a*v)*model.height,zoom:1,roll:0};
-      const follow=makeScenePin(.2);
+      const follow=makeScenePin(Math.min(.21,model.height*k*.27));
       if (pos.x>0 && pos.x<1 && follow(reference,pos)==='locked')
         target.secondary={pos,follow,k,visible:true};
     }
@@ -70,6 +71,25 @@ function makeTreeScene() {
       L('Tap the second tree base','دوس على قاعدة الشجرة التانية')
     ][taps.length];
   }
+  // Recheck both crowns against the original scene. Correct drift and
+  // perspective changes, but leave a solid local lock alone for small errors.
+  function needsAnchor(model) {
+    if (!target || lost || !target.pin) return true;
+    if (target.id!==model.id || model.score<10) return false;
+    const {pose}=target;
+    if (model.other && (!target.secondary || !target.secondary.visible)) return true;
+    const height=target.height*pose.zoom;
+    if (Math.abs(model.height-height)>height*.07 || Math.abs(model.roll-target.roll-pose.roll)>.072 ||
+        Math.hypot((model.x-pose.x)*aspect,model.y-pose.y)>height*.055) return true;
+    if(model.other && target.secondary) {
+      const [u,v,k]=model.other, {pos,k:oldK}=target.secondary;
+      const a=Math.cos(model.roll), b=Math.sin(model.roll);
+      const dx=(model.x-pos.x)*aspect+(a*u-b*v)*model.height;
+      const dy=model.y-pos.y+(a*v+b*u)*model.height;
+      return Math.hypot(dx,dy)>height*.05 || Math.abs(k*model.height-oldK*target.height*pos.zoom)>height*.055;
+    }
+    return false;
+  }
   function update(canvas,now,still) {
     if (choice==='off') return;
     const ratio=canvas.width/canvas.height;
@@ -79,9 +99,10 @@ function makeTreeScene() {
       if (hit) {
         // Seed on the exact image recognized by the worker, then match the
         // current frame to compensate for motion during the worker round trip.
-        anchor(hit,sample,now); hit=null;
+        if (needsAnchor(hit)) anchor(hit,sample,now);
+        hit=null;
       }
-      if (!target || lost || target.secondary?.visible===false) scan(canvas,now);
+      if (!target || !still) scan(canvas,now);
     } else if (!target && !hint()) {
       const [a,b,c,d]=taps;
       const x=(a.x+b.x)/2, y=(a.y+b.y)/2, height=b.y-a.y;
@@ -90,10 +111,13 @@ function makeTreeScene() {
     }
     if (!target || still || !target.pin) return;
     const second=target.secondary;
-    if (second) second.visible=second.follow(canvas,second.pos)==='locked';
+    if (second) {
+      second.visible=second.follow(canvas,second.pos)==='locked';
+      if(second.visible && Math.abs(second.pos.roll-target.pose.roll)>.17) second.visible=false;
+    }
     if (target.pin(canvas,target.pose)==='locked') lost=0;
     else {
-      if (!lost) lost=now;
+      if (!lost) {lost=now; next=now;}
       if (choice==='auto' && now-lost>1400) target=null;
     }
   }
@@ -140,7 +164,9 @@ function makeTreeScene() {
     let seed=81*id;
     const rand=()=> (seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296;
     const width=y=>Math.min(1,.16+y/1080)*(id===3?173:207);
-    const markY=id===1?475:id===3?333:413;
+    const tip=72-top*1000/height;
+    const starY=Math.max(-18,tip);
+    const markY=Math.max(id===1?475:id===3?306:413,starY+142);
     const behindLogo=(x,y)=>main && Math.abs(x)<78 && Math.abs(y-markY)<55;
     for (let row=0;row<7;row++) {
       const y=118+row*114, r=width(y);
@@ -164,16 +190,15 @@ function makeTreeScene() {
       const flash=Math.pow(.5+.5*Math.cos(i+t*(1+rand()*3)),6);
       glow(g,palette[i%palette.length],x,y,10+rand()*10+flash*8,.46+flash*.43);
       if (flash>.68) {
-        g.fillStyle='#fff2bc'; g.fillRect(x-10,y-1,20,2); g.fillRect(x-1,y-13,2,26);
+        g.fillStyle='#fff2bc'; g.fillRect(x-6,y-.8,12,1.6); g.fillRect(x-.8,y-8,1.6,16);
       }
     }
     // Keep the star visible on a closely framed tip, but never follow the
     // screen edge when the user pans away from the tree.
-    const tip=70-top*1000/height;
-    if(tip<220) star(g,Math.max(-18,tip),t);
-    if (main) {
+    if(tip<325) star(g,starY,t);
+    if (main && markY<650) {
       g.translate(0,markY);
-      g.scale(.43,.43); g.translate(-256,-256);
+      g.scale(.36,.36); g.translate(-256,-256);
       g.globalCompositeOperation='source-over';
       g.lineJoin='round';
       // Draw the illuminated outline in local units to keep its thickness
@@ -198,7 +223,7 @@ function makeTreeScene() {
     const x=pose.x*w, y=pose.y*h;
     const t=matchMedia('(prefers-reduced-motion: reduce)').matches?2:(now-start)/1000;
     g.save(); g.translate(x,y);
-    decorate(g,id,height,y-height/2,angle,t,true);
+    decorate(g,id,height,y-height*Math.cos(angle)/2,angle,t,true);
     const second=target.secondary;
     if (second?.visible) {
       const sx=second.pos.x*w, sy=second.pos.y*h, sh=second.k*target.height*h*second.pos.zoom;
