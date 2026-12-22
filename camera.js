@@ -632,16 +632,11 @@ const RediCamera = (() => {
       } finally { URL.revokeObjectURL(url); }
     };
 
-    // Add ?ar to the address to see what the trackers are doing.
-    const report=/[?&]ar\b/.test(location.search)&&find('.scene').appendChild(document.createElement('pre'));
-    if(report)report.className='ar-report';
-    let reported=0;
     let inputAspect=0;
     function frame(now) {
       if (!source || (state !== 'live' && state !== 'recording') || now - lastDraw < 31) return;
       const elapsed = now - lastDraw;
       lastDraw = now;
-      if(report&&now-reported>400){reported=now;report.textContent='v'+(document.querySelector('script[src*="camera.js"]')?.src.split('v=')[1]||'')+' '+Math.round(1000/elapsed)+'fps '+source.videoWidth+'×'+source.videoHeight+'\n'+Object.entries(santa.debug).map(([k,v])=>k+': '+v).join('\n');}
       const sw = source.videoWidth || source.naturalWidth, sh = source.videoHeight || source.naturalHeight;
       if (!sw || !sh || (source === feed && feed.readyState < 2)) return false;
       if(inputAspect && Math.abs(inputAspect-sw/sh)>.1){santa.reframe();unpin();}

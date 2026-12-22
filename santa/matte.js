@@ -96,11 +96,13 @@ function makeMatte() {
   // Call once for every camera frame before drawing.
   function step(frame,now) {
     const before=view;view=look(frame);
-    if(!before||!view||before[0].w!==view[0].w||now-stamp>420){camera=still();held=pending=null;}
-    else if(room){
-      const r=register(before,view,room,still());
-      camera=r.support?r.p:still();
-      if(held&&answer){const q=register(held,view,people,join(camera,moved));moved=q.support&&q.left<26?q.p:join(camera,moved);}
+    if(!before||!view||before[0].w!==view[0].w){camera=still();held=pending=null;}
+    else {
+      // After a pause the room may have moved too far to follow, but the people
+      // are still worth finding again from where they were.
+      const pause=now-stamp>420,r=room&&!pause?register(before,view,room,still()):null;
+      camera=r?.support?r.p:still();
+      if(held&&answer&&people){const q=register(held,view,people,join(camera,moved));moved=q.support&&q.left<26?q.p:join(camera,moved);}
     }
     if(pending)pending.since=join(camera,pending.since);
     stamp=now;

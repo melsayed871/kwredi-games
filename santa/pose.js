@@ -2,7 +2,7 @@
 'use strict';
 (()=>{
 const inWorker=typeof importScripts==='function';
-if(inWorker){self.exports={};importScripts('local.js?v=40','vision.js?v=40');}
+if(inWorker){self.exports={};importScripts('local.js?v=43','vision.js?v=43');}
 const channel=inWorker?self:self.tracker;
 if(!channel)return;
 // See faces.js: without this, Chrome on iPhone cannot run the worker.
@@ -92,7 +92,7 @@ async function init() {
   // The outline model traces hair, ears and clothes far more tightly than the
   // body model and takes a fraction of the time. Both extras are optional.
   const extras=ImageSegmenter.createFromOptions(files,{...canvasOption(),
-      baseOptions:{modelAssetPath:new URL('selfie.tflite?v=40',home).href,delegate:'CPU'},
+      baseOptions:{modelAssetPath:new URL('selfie.tflite?v=43',home).href,delegate:'CPU'},
       outputConfidenceMasks:true,outputCategoryMask:false
     }).then(model=>{outline=model;}).catch(()=>{})
     .then(()=>FaceDetector.createFromOptions(files,{...canvasOption(),
@@ -147,6 +147,42 @@ async function init() {
     x=x/n/w;const eye=(top*2)/h+12*cm*w/h;
     return {x,y:eye+22*cm*w/h,width:36*cm,nose:{x,y:eye+3.5*cm*w/h,visibility:0},eyes:null,estimated:true,raised:0,seated:null};
   }
+  // The outline model also traces faces on posters, screens and drawings. In a
+  // wide shot, keep only what belongs to a body the pose model can see.
+  const cell=4;let stencil=null,wide=0;
+  function onlyPeople(cover,union,w,h,people,now) {
+    const cm=Math.max(...people.map(p=>p.width))*w/38,W=Math.ceil(w/cell),H=Math.ceil(h/cell);
+    if(cm*38>w*.46||people.some(p=>p.estimated)){stencil=null;return;}
+    const grid=(map,level)=>{
+      const g=new Uint8Array(W*H);
+      for(let y=0;y<h;y+=2)for(let x=0;x<w;x+=2)if(map[y*w+x]>level)g[(y>>2)*W+(x>>2)]=1;
+      return g;
+    };
+    const grow=(g,r)=>{
+      const a=new Uint8Array(W*H),b=new Uint8Array(W*H);
+      for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(g[y*W+x])for(let i=Math.max(0,x-r);i<=Math.min(W-1,x+r);i++)a[y*W+i]=1;
+      for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(a[y*W+x])for(let j=Math.max(0,y-r);j<=Math.min(H-1,y+r);j++)b[j*W+x]=1;
+      return b;
+    };
+    const body=grid(union,.4),near=grow(body,Math.max(1,Math.round(4.5*cm/cell))),seen=grid(cover,.3);
+    const size=body.reduce((n,v)=>n+v,0)/people.length,done=new Uint8Array(W*H),drop=new Uint8Array(W*H);
+    // Anything outside a body that is small next to one is a picture or a
+    // prop. A large area is a guest the pose model missed, so it stays.
+    for(let i=0;i<seen.length;i++)if(seen[i]&&!near[i]&&!done[i]){
+      const part=[i];done[i]=1;
+      for(let k=0;k<part.length;k++){
+        const c=part[k],x=c%W;
+        for(const n of [c-W,c+W,x?c-1:-1,x<W-1?c+1:-1])if(n>=0&&n<seen.length&&seen[n]&&!near[n]&&!done[n]){done[n]=1;part.push(n);}
+      }
+      if(part.length<size*.16)for(const c of part)drop[c]=1;
+    }
+    stencil={W,H,drop:grow(drop,1),near:near,time:now};
+  }
+  function clean(cover,w,h,now) {
+    if(!stencil||stencil.W!==Math.ceil(w/cell)||now-stencil.time>1300)return;
+    const {W,drop,near}=stencil;
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=(y>>2)*W+(x>>2);if(drop[i]&&!near[i])cover[y*w+x]=0;}
+  }
   // Reserve a soft body shape for a guest the networks can only see as a face.
   function reserve(cover,w,h,p) {
     const r=p.width*w,x=p.x*w,y=p.y*h,shapes=[[p.nose.x*w,p.nose.y*h,r*.27,r*.35]];
@@ -166,9 +202,12 @@ async function init() {
   };
   channel.onmessage=({data:{frame:data,quick}})=>{
     try {
-      const people=[], w=data.width, h=data.height, cover=trace(data);
+      const people=[], w=data.width, h=data.height, began=performance.now();
+      // The outline model is made for people near the camera. Further away it
+      // picks up crowds, posters and dark windows, and the body masks are better.
+      const cover=wide && began-wide<1600 ? null : trace(data);
       // Between body checks only the outline is refreshed.
-      if(quick && cover){pack(data,cover,{quick:true});return;}
+      if(quick && cover){clean(cover,w,h,performance.now());pack(data,cover,{quick:true});return;}
       const union=new Float32Array(w*h);
       detector.detectForVideo(data,performance.now(),result=>{
         result.landmarks.forEach((body,i)=>{
@@ -194,7 +233,7 @@ async function init() {
       let extra=[];
       try { extra=findFaces(faces,data,people); } catch { faces=null; }
       if(!people.length && !extra.length){
-        const shape=cover&&silhouette(cover,w,h);
+        wide=0;const shape=cover&&silhouette(cover,w,h);
         if(shape){pack(data,cover,{people:[shape],rely:true});return;}
         channel.postMessage({empty:true});return;
       }
@@ -227,6 +266,12 @@ async function init() {
         people.push({x:face.x,y:face.y+face.width*w/h*1.06,width,nose:face,eyes:face.eyes,estimated:true});
       }
       if(!people.length){channel.postMessage({empty:true});return;}
+      if(people.every(p=>!p.estimated) && Math.max(...people.map(p=>p.width))<(wide?.33:.30)){
+        if(!wide||began-wide>=1600)wide=began;
+        for(let i=0;i<union.length;i++)union[i]=smooth(.24,.74,union[i]);
+        pack(data,union,{people,rely:false});return;
+      }
+      wide=0;
       // Small people in a big group can be lost by the outline model, so the
       // body masks fill in wherever the two disagree about a whole person.
       let rely=!!cover;
@@ -240,6 +285,7 @@ async function init() {
         for(const p of people)if(p.estimated||p.nose.visibility>.45)
           if(seenBy(map,w,h,p.nose.x*w,p.nose.y*h,p.width*w*.12)<.8||(p.estimated&&seenBy(map,w,h,p.x*w,p.y*h,p.width*w*.3)<.6))reserve(map,w,h,p);
       }
+      if(cover){onlyPeople(cover,union,w,h,people,performance.now());clean(map,w,h,performance.now());}
       pack(data,map,{people,rely});
     } catch(error) { channel.postMessage({failed:true,why:String(error?.message||error).slice(0,160)}); }
   };

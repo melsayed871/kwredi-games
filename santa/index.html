@@ -9,7 +9,7 @@ img,canvas{display:block;width:100%;height:auto;aspect-ratio:1}nav{display:flex;
 </style>
 <a href="../?trees=1">Open tree camera</a>
 <h1>Tefa · Santa</h1>
-<main><img src="card.png?v=42" alt="Tefa · Santa waving"></main>
+<main><img src="card.png?v=43" alt="Tefa · Santa waving"></main>
 <nav><select aria-label="Action"></select><button id="pause">Pause</button><button id="restart">Restart</button></nav>
 <p id="status">Loading the 3D character…</p>
 <p>Drag sideways to turn Santa. His outfit is fixed. Sit, Behind, Hug, Giant, Wave, Gift, Dance, Snow and Hearts are available in the camera. Other movement tests are available here for rig review only.</p>
@@ -17,7 +17,7 @@ img,canvas{display:block;width:100%;height:auto;aspect-ratio:1}nav{display:flex;
 <script type="module">
 const view=document.querySelector('main'),select=document.querySelector('select'),status=document.querySelector('#status');
 try{
-  const {createNoel}=await import('./actor.js?v=42');
+  const {createNoel}=await import('./actor.js?v=43');
   const spec=await (await fetch('manifest.json')).json();
   const actor=await createNoel(680);
   for(const action of spec.actions) select.add(new Option(action.id.charAt(0).toUpperCase()+action.id.slice(1),action.id));

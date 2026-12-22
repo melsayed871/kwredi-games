@@ -1,14 +1,14 @@
 // Papa Noël. Centimetres, Y up, +Z facing camera, rigid joints. Cross sections
 // specify the scanline, left/right UV boundaries, depth radius and Z offset.
-import * as T from './engine.js?v=40';
+import * as T from './engine.js?v=43';
 const pi=Math.PI, sin=Math.sin, cos=Math.cos;
 const clamp=n=>Math.max(0,Math.min(1,n));
 export async function createNoel(resolution=640) {
   const art=new Image();
   art.src=new URL('noel.png',import.meta.url);
-  const [glove]=await Promise.all([fetch(new URL('hand.bin?v=40',import.meta.url)).then(r=>{if(!r.ok)throw Error('hand');return r.arrayBuffer();}),art.decode()]);
+  const [glove]=await Promise.all([fetch(new URL('hand.bin?v=43',import.meta.url)).then(r=>{if(!r.ok)throw Error('hand');return r.arrayBuffer();}),art.decode()]);
   const portrait=new Image();
-  portrait.src=new URL('tefa.webp?v=41',import.meta.url);
+  portrait.src=new URL('tefa.webp?v=43',import.meta.url);
   await portrait.decode();
   const likeness=new T.CanvasTexture(portrait);
   likeness.colorSpace=T.SRGBColorSpace;likeness.anisotropy=4;
@@ -48,32 +48,58 @@ export async function createNoel(resolution=640) {
   // The face is one photograph. Blinks, glances and laughter bend how it is
   // read, so every wrinkle and hair moves with them.
   const layers=10;let full=layers;const holding=[false,false];
-  const life={blink:{value:0},gaze:{value:new T.Vector2()},laugh:{value:0},wind:{value:new T.Vector2()},span:{value:1/layers},coarse:{value:1}};
+  const life={lids:{value:new T.Vector2()},gaze:{value:new T.Vector2()},mouth:{value:new T.Color(0,0,0)},brows:{value:new T.Vector3()},cheek:{value:new T.Vector2()},wind:{value:new T.Vector2()},span:{value:1/layers},coarse:{value:1}};
+  // mouth: r shuts the lips, g drops the jaw in pixels, b purses them.
+  // brows: left, right, and z opens the eyes. cheek: x lifts the smile, y the cheeks.
   const read=`
-vec2 px=vMapUv*${art.width.toFixed(1)};px.y=${art.height.toFixed(1)}-px.y;vec2 gx=dFdx(vMapUv),gy=dFdy(vMapUv);float lash=0.;
+vec2 px=vMapUv*${art.width.toFixed(1)};px.y=${art.height.toFixed(1)}-px.y;vec2 gx=dFdx(vMapUv),gy=dFdy(vMapUv);float lash=0.,seam=0.;
 {
-  float wide=exp(-pow(abs(px.x-579.)/205.,2.));
-  px.y-=laugh*1.85*wide*smoothstep(794.,811.,px.y)*(1.-smoothstep(932.,1200.,px.y));
-  px.y+=laugh*.48*exp(-pow(abs(abs(px.x-579.)-185.)/92.,2.))*exp(-pow(abs(px.y-671.)/74.,2.));
+  vec2 o=px;
+  // Purse: draw the mouth and moustache in towards the middle.
+  float ring=exp(-pow(abs(o.y-796.)/66.,3.))*exp(-pow(abs(o.x-588.)/170.,4.));
+  px.x=588.+(o.x-588.)*(1.+mouth.b*.62*ring);
+  // The corners of the smile.
+  float corner=exp(-pow(abs(abs(px.x-588.)-112.)/46.,2.))*exp(-pow(abs(o.y-782.)/44.,2.));
+  px.y+=cheek.x*9.*corner;
+  // Jaw. The lower lip rides up over the teeth to close, and the dark between
+  // the teeth stretches to open. Chin and beard follow either way.
+  float q=abs(px.x-588.)/118.,bow=max(0.,1.-q*q*q*q),lip=783.+41.*bow,shut=mouth.r*59.*bow,wide=exp(-pow(abs(px.x-579.)/205.,2.));
+  float edge=lip-shut;
+  if(shut>.5&&px.y>edge){
+    seam=mouth.r*bow*exp(-pow((px.y-edge)/5.,2.));
+    px.y+=shut*(1.-smoothstep(edge,946.,px.y));
+  }
+  // The line between the rows of teeth is curved. Stretch only that dark line.
+  float m=clamp((px.x-581.)/100.,-1.4,1.4),line=806.5-9.5*m*m;
+  px.y-=mouth.g*wide*smoothstep(line-3.5,line+mouth.g*wide+4.5,px.y)*(1.-smoothstep(932.,1200.,px.y));
+  // Cheeks rise under the eyes.
+  px.y+=cheek.y*7.*exp(-pow(abs(abs(px.x-579.)-185.)/92.,2.))*exp(-pow(abs(o.y-661.)/70.,2.));
   for(int i=0;i<2;i++){
-    vec2 e=i==0?vec2(461.,552.):vec2(693.,544.);
-    float u=(px.x-e.x)/60.;
+    vec2 e=i==0?vec2(459.,549.):vec2(697.,541.);
+    float lidded=i==0?lids.x:lids.y,brow=i==0?brows.x:brows.y,u=(px.x-e.x)/62.;
+    // Eyebrow, moved as a whole with the skin around it.
+    vec2 b=(o-(i==0?vec2(446.,504.):vec2(716.,489.)))/vec2(118.,46.);
+    px.y+=brow*17.*exp(-dot(b*b,b*b));
     if(abs(u)<1.){
-      float top=e.y+u*u*18.,low=e.y+21.-(i==0?1.:.4)*u*1.2,lid=mix(top,low,blink);
-      if(px.y>top&&px.y<low+1.)px.x-=gaze.x*1.95*(1.-u*u);
-      if(px.y>top-1.&&px.y<lid){lash=smoothstep(lid-2.6,lid-.4,px.y)*blink;px.y=top-1.-(lid-px.y)*.95;}
-      else if(px.y<=top-1.&&px.y>top-14.)px.y-=blink*3.*(1.-(top-1.-px.y)/13.)*(1.-u*u);
+      float hold=1.-u*u,top=e.y+u*u*(i==0?25.:21.)-brows.z*4.*hold,low=e.y+(i==0?21.:22.)+u*(i==0?-3.:0.)+brows.z*2.*hold,lid=mix(top,low,lidded);
+      if(px.y>top&&px.y<low+1.){
+        // Wide eyes show more of the iris: read a slightly smaller slice.
+        px.y=e.y+10.5+(px.y-e.y-10.5)/(1.+.34*brows.z*hold);
+        px.x-=gaze.x*1.95*hold;
+      }
+      if(o.y>top-1.&&o.y<lid){lash=smoothstep(lid-3.4,lid-.6,o.y)*lidded;px.y=top-3.-(lid-o.y)*.88;px.x=o.x;}
+      else if(o.y<=top-1.&&o.y>top-14.)px.y-=lidded*4.*(1.-(top-1.-o.y)/13.)*hold;
     }
   }
 }
 vec4 sampledDiffuseColor=textureGrad(map,vec2(px.x,${art.height.toFixed(1)}-px.y)/${art.width.toFixed(1)},gx,gy);
-sampledDiffuseColor.rgb*=1.-.62*lash;
+sampledDiffuseColor.rgb*=1.-.66*lash-.5*seam;
 diffuseColor*=sampledDiffuseColor;
 `;
   const skin=cloth.clone();skin.map=likeness;
   skin.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,life);
-    shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nuniform float blink,laugh;uniform vec2 gaze;')
+    shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nuniform vec2 gaze,lids,cheek;uniform vec3 mouth,brows;')
       .replace('#include <map_fragment>',read);
   };
   // Fur, hair and beard: thin layers of strands grown out of every white part
@@ -174,7 +200,7 @@ outgoingLight+=nap*rim*vec3(.17,.018,.027);
         if(relief && f>0)z+=relief(src,v)*f;
         xyz.push(x,y,z);
         // Strands take their colour a little inside the painted outline.
-        const q=front?(material?src:l+(r-l)*(.5+.44*u)):l+(r-l)*(back+Math.min(.11,back*.8)*u);
+        const q=front?(material?(material.map===likeness?l+(r-l)*(.5+.489*u):src):l+(r-l)*(.5+.44*u)):l+(r-l)*(back+Math.min(.11,back*.8)*u);
         uv.push(q/art.width,1-(rings[i][5]||v)/art.height);
         const shade=.84+.16*Math.max(f,0);
         color.push(shade,shade,shade);
@@ -421,19 +447,57 @@ if(hide_.z>.2){
   }
   // A heavy hat tip on a soft cap: a damped spring pulled by the head.
   const swing={x:0,y:0,vx:0,vy:0,t:0,lean:0};
+  const chance=(slot,k)=>{const v=Math.sin(slot*127.1+k*311.7)*43758.5;return v-Math.floor(v);};
   const blinkAt=t=>{
     // One or two quick blinks in every slot of 3.4 seconds, never on a beat.
-    const slot=Math.floor(t/3.4),r=k=>{const v=Math.sin(slot*127.1+k*311.7)*43758.5;return v-Math.floor(v);};
-    const one=at=>{const d=t-slot*3.4-at;return d<0||d>.24?0:d<.08?d/.08:d<.12?1:1-(d-.12)/.12;};
-    const first=.3+r(1)*2.4;return Math.max(one(first),r(2)>.72?one(first+.3):0);
+    const slot=Math.floor(t/3.4);
+    const one=at=>{const d=t-slot*3.4-at;return d<0||d>.26?0:d<.08?d/.08:d<.13?1:1-(d-.13)/.13;};
+    const first=.3+chance(slot,1)*2.4;return Math.max(one(first),chance(slot,2)>.72?one(first+.32):0);
   };
+  // Every expression in the same order: lips shut, jaw, purse, smile, cheeks,
+  // left brow, right brow, wide eyes, left lid, right lid.
+  const faces={
+    grin:  [0,0,0,.25,.25, .05,.05,0, 0,0],
+    warm:  [1,0,.06,.80,.40, .15,.15,.10, .08,.08],
+    calm:  [1,0,.16,-.30,0, 0,0,.18, .02,.02],
+    laugh: [0,17,0,.80,1, .45,.45,0, .52,.52],
+    wink:  [.55,0,.05,.90,.55, -.10,.85,.20, 1,0],
+    brow:  [.9,0,.08,.45,.10, -.25,1.15,.15, .16,0],
+    wow:   [0,24,.42,-.55,0, 1.10,1.10,1, 0,0],
+    kiss:  [1,0,1,-.35,.15, .30,.30,0, .88,.88],
+    shy:   [1,0,.05,.80,.75, .35,.35,0, .42,.42]
+  };
+  const mien=faces.grin.slice();let moment=0;
+  // He changes his face every few seconds by himself. Tricks and the guest's
+  // own expression take over, and nothing ever snaps from one to the next.
+  function express(real,cue,still,extra) {
+    const slot=Math.floor(real/2.9),into=real-slot*2.9,r=chance(slot,5);
+    let name=cue;
+    if(!name){
+      name=r<.30?'warm':r<.56?'grin':r<.70?'laugh':r<.80?'wink':r<.89?'brow':r<.95?'shy':'wow';
+      if(name==='wink'&&into>.85)name='warm';
+      if(name==='wow'&&into>1.1)name='grin';
+    }
+    // For a saved photo: a full smile with the eyes open.
+    if(still&&!cue)name='grin';
+    const want=faces[name],dt=clamp((real-moment)*4)/4,go=real<moment||real-moment>1?1:1-Math.exp(-dt*(name==='wink'?17:10));moment=real;
+    for(let i=0;i<want.length;i++)mien[i]+=(want[i]-mien[i])*go;
+    const blink=still?0:blinkAt(real),lid=v=>Math.max(still&&!cue?Math.min(v,.1):v,blink);
+    life.mouth.value.setRGB(clamp(mien[0]),Math.max(0,mien[1]+extra),mien[2]);
+    life.cheek.value.set(mien[3],mien[4]+extra*.04);
+    life.brows.value.set(mien[5],mien[6],mien[7]);
+    life.lids.value.set(clamp(lid(mien[8])),clamp(lid(mien[9])));
+    return {name,joy:clamp(mien[1]/17)*clamp(mien[4])};
+  }
   // options: view {x,y,s} is the square of the scene to draw, in centimetres.
   // gaze [x,y] is where the guest's face is seen from Santa's, -1 to 1.
   // near 0..1 is a shoulder-to-shoulder selfie, outer waves the free hand.
   // touch {inner,outer} are shoulders [x,y] for his hands, in centimetres.
   // greet 0..1 waves the free hand while the other arm hugs.
+  // mood names an expression to hold, for example to answer the guest's own.
+  // still is a photo: eyes open and a full smile.
   // laugh 0..1 joins in when the guest laughs. push tugs at the hat tip.
-  function render(mode,t,yaw=0,contact=1,{view,gaze=[0,0],near=0,outer=false,laugh=0,light,push=[0,0],reach:touch=null,greet=0,clock:real=t}={}) {
+  function render(mode,t,yaw=0,contact=1,{view,gaze=[0,0],near=0,outer=false,laugh=0,light,push=[0,0],reach:touch=null,greet=0,mood:answer='',still=false,clock:real=t}={}) {
 
     mood(light);
     const v=view||{x:0,y:100,s:220};
@@ -473,6 +537,8 @@ if(hide_.z>.2){
     body.scale.set(1+.005*sin(t*2),1+.006*sin(t*2),1+.014*sin(t*2));
     tassel.position.x=.6*sin(t*2.1)+stride*1.2;
     tassel.position.y=.35*cos(t*2.1)+Math.abs(stride)*.75;
+    // A lifelike head for his frame. The portrait was drawn a little larger.
+    head.scale.setScalar(.87);
     // Side by side in a selfie he already leans in, so the hug adds less.
     const tip=1-.8*near;
     body.rotation.z=hug?-.078*squeeze*tip:sin(t*1.5)*.014;
@@ -506,11 +572,15 @@ if(hide_.z>.2){
     }
     hat.rotation.z=.034*sin(t*2.3);
     // Ho ho ho: every ten seconds or so, or whenever the guest is laughing.
-    const social=!walking&&!(peek&&!touch)&&mode!=='hit'&&mode!=='death'&&mode!=='dodge',beat=(real+4)%10.5;
-    const own=social?clamp(beat*5)*clamp((1.75-beat)*3):0,joy=Math.max(own,clamp(laugh)),ho=joy*Math.max(0,sin(real*19));
-    life.laugh.value=(mode==='hearts'?-3*kiss:0)+joy*3+ho*10+(gift||dance||magic?4:0);
+    const social=!walking&&!(peek&&!touch)&&mode!=='hit'&&mode!=='death'&&mode!=='dodge';
+    // What each trick feels like, before his own mood and the guest's.
+    const cue=love?(phase<.45?'kiss':phase<.8?'shy':'warm'):gift?(clock<.62?'brow':clock<1.35?'wow':'laugh'):magic?(phase<.3?'wow':'grin'):
+      dance?'laugh':mode==='hit'?'wow':answer||(laugh>.3?'laugh':'');
+    const now_=express(real,cue,still,0),joy=now_.name==='laugh'?now_.joy:0,ho=still?0:joy*Math.max(0,sin(real*19));
+    life.mouth.value.g+=ho*9;
     body.position.y=40+ho*.55;body.rotation.x-=joy*.03;head.rotation.x-=joy*.07+ho*.025;head.rotation.z+=joy*.035*sin(real*5);
-    life.blink.value=Math.max(blinkAt(real),joy*.38,kiss*.95);
+    // The head goes with the face: a tilt for a wink, back for a surprise.
+    head.rotation.z+=(mien[9]-mien[8])*.07+(mien[6]-mien[5])*.03;head.rotation.x-=mien[7]*.05;head.rotation.y+=(mien[6]-mien[5])*.04;
     const calm=social&&!gift&&!dance&&!magic&&!love;
     if(calm){
       // Look at the guest, with a glance at the camera now and then.

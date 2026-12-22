@@ -12,7 +12,7 @@ function makeTreeScene() {
   function reset(mode='auto') {
     worker?.terminate();
     worker=null; unavailable=false; busy=false; next=0; hit=null; target=null; lost=0;
-    choice=mode; taps=[];
+    choice=mode; taps=[]; votes=null;
   }
   function scan(canvas,now) {
     if (unavailable || busy || now<next) return;
@@ -36,6 +36,18 @@ function makeTreeScene() {
       busy=true;
       next=now+(target && !lost ? 1250 : 330);
     } catch { unavailable=true; }
+  }
+  // Posters, shelves and faces can match a tree by chance. A strong match counts
+  // at once. A weak one must come back in the same place before lights appear.
+  let votes=null;
+  function sure(m,now) {
+    if (target && target.id===m.id) return true;
+    if (m.score>=10) { votes=null; return true; }
+    const same=votes && votes.id===m.id && now-votes.time<2600 &&
+      Math.hypot((m.x-votes.x)*aspect,m.y-votes.y)<m.height*.06 && Math.abs(m.height/votes.height-1)<.07 && Math.abs(m.roll-votes.roll)<.07;
+    const total=(same?votes.total:0)+m.score;
+    votes={id:m.id,x:m.x,y:m.y,height:m.height,roll:m.roll,time:now,total};
+    return total>=21;
   }
   function anchor(model,reference,now) {
     // Aim at the upper branches rather than a guest standing at the trunk.
@@ -99,7 +111,7 @@ function makeTreeScene() {
       if (hit) {
         // Seed on the exact image recognized by the worker, then match the
         // current frame to compensate for motion during the worker round trip.
-        if (needsAnchor(hit)) anchor(hit,sample,now);
+        if (sure(hit,now) && needsAnchor(hit)) anchor(hit,sample,now);
         hit=null;
       }
       if (!target || !still) scan(canvas,now);

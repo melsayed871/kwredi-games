@@ -4,7 +4,7 @@
 'use strict';
 (()=>{
 const inWorker=typeof importScripts==='function';
-if(inWorker){self.exports={};importScripts('local.js?v=40','vision.js?v=40');}
+if(inWorker){self.exports={};importScripts('local.js?v=43','vision.js?v=43');}
 const channel=inWorker?self:self.tracker;
 if(!channel)return;
 const {FaceLandmarker,FilesetResolver}=self.exports;

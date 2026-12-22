@@ -14,8 +14,19 @@ From version 1.0 this library reports usage metrics to Google by default, and it
 - matte.js follows the people and the room between those answers and redraws the edge on the live picture with a small WebGL pass. It also replaces the wall colour in edge pixels. scripts/test_matte.cjs checks the motion estimate with Node alone.
 - effect.js frames Santa from the guest's own face when feet are out of the picture. He moves with the room, then eases back to the guest, steps out of the frame to change side, takes the light level, colour cast and direction from the picture, and is dimmed softly along the guest's outline.
 - In every mode except Beside he stands behind the guest with a hand on each shoulder he can reach. `findShoulders` reads the top edge of both shoulders from the cut-out, so it works with thick coats, with a shoulder partly out of the picture and without body joints. The arms solve to those points and the gloves are drawn again over the guest, clipped to their outline.
-- If the body and face models see nobody, the worker reads head and shoulders from the outline alone. A tracker that stops answering, or sees nobody for a while, is replaced once by the other route (worker or hidden page). Open the camera with ?ar in the address to see what is running.
+- If the body and face models see nobody, the worker reads head and shoulders from the outline alone. A tracker that stops answering, or sees nobody for a while, is replaced once by the other route (worker or hidden page).
+- In wide shots with small people the body masks cut the guests out instead of the outline model, which can mistake a wall drawing or a poster for a person. There he is sized from the guest's eyes, shoulders and legs, whichever measures largest, so a bowed head or a seated guest does not change his size.
 - Santa is drawn at the zoom he is shown at. A slow phone first gets fewer strands and pixels, then the baked frames. close.webp is the baked head and chest for selfies and embrace.webp the baked hug, with the gloves again on their own in the lower half.
+
+## Santa's face
+
+- The `read` block in actor.js bends the front portrait as it is read: eyelids, eyebrows, lips, jaw and cheeks. The positions in it are pixels of the 1254 pixel portrait, so measure them again if the portrait changes.
+- `faces` lists the expressions (grin, warm, calm, laugh, wink, brow, wow, kiss, shy). `express` moves between them, `blinkAt` adds the blinks, and a trick can ask for its own. With a lens on, he answers a wink, an open mouth or a smile.
+- Saved photos use the grin with open eyes. Run scripts/bake_santa.cjs after any change here so the fallback frames match.
+
+## Tree lights
+
+- trees.js turns the lights on at once for a strong match. A weaker one must repeat in the same place first, so a plain wall does not get lights. scripts/test_tree_votes.cjs checks this with Node alone.
 
 ## Lenses
 

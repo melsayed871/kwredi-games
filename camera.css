@@ -262,14 +262,14 @@
 #redi-camera .effect-list.strip button[aria-pressed=true] i { box-shadow:0 0 0 3px var(--gold); transform:scale(1.07) }
 #redi-camera .effect-list.strip svg { width:28px; height:28px; color:#fff }
 #redi-camera #hat-list i[style] {
-  background:url(santa/lenses.webp?v=40) calc(var(--cell)*100%/11) 0/1200% 100%,radial-gradient(circle at 50% 32%,#6a5570,#25202f);
+  background:url(santa/lenses.webp?v=43) calc(var(--cell)*100%/11) 0/1200% 100%,radial-gradient(circle at 50% 32%,#6a5570,#25202f);
 }
 #redi-camera #hat-list i.smile { background:#8a1437 }
 #redi-camera #looks-list i.soft { background:linear-gradient(135deg,#ffe3d3,#e59a86) }
 #redi-camera #looks-list i.soft svg { color:#5b2620 }
 #redi-camera #frames-list button { width:66px; min-height:118px }
 #redi-camera #frames-list i { width:50px; height:88px; border-radius:9px; background:var(--base) }
-#redi-camera #frames-list button:not(:last-child) i { background:url(frames/previews.webp?v=40) calc(var(--cell)*100%/8) 0/900% 100% }
+#redi-camera #frames-list button:not(:last-child) i { background:url(frames/previews.webp?v=43) calc(var(--cell)*100%/8) 0/900% 100% }
 #redi-camera.strip-open .tricks, #redi-camera.strip-open .tools { visibility:hidden }
 #redi-camera.strip-open .notice, #redi-camera.strip-open.has-tricks .notice { bottom:auto; top:calc(110px + env(safe-area-inset-top)); max-width:62% }
 
@@ -352,4 +352,3 @@
 }
 /* The frame's own centrepiece replaces the title while you line up a shot. */
 #redi-camera.event:is([data-state=live],[data-state=review]) header b { visibility:hidden }
-#redi-camera .ar-report{position:absolute;left:50%;top:18%;transform:translateX(-50%);z-index:9;margin:0;padding:8px 10px;max-width:70%;border-radius:10px;background:#000b;color:#fff;font:11px/1.35 ui-monospace,monospace;white-space:pre-wrap;pointer-events:none}

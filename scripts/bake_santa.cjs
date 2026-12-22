@@ -37,7 +37,7 @@ const fs=require('node:fs'),sharp=require('sharp'),{chromium}=require('playwrigh
    const cell=512,frames=[];
    await p.evaluate(async n=>{const {createNoel}=await import('./actor.js');window.actor=await createNoel(n);},cell);
    const shoot=i=>p.evaluate(([t,clock])=>{
-     const c=actor.render('hug',t,.045,1,{near:1,clock,view:{x:20,y:146,s:116},reach:{inner:[60,141],outer:[-1.8,141]}});
+     const c=actor.render('hug',t,.045,1,{near:1,clock,view:{x:20,y:146,s:116},reach:{inner:[55,140.5],outer:[-.3,140.5]}});
      return [c.toDataURL(),actor.glove().toDataURL()];
    },[4*((i+16)%16)/16,2+4*i/16]);
    for(let i=-6;i<0;i++) await shoot(i);
