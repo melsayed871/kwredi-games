@@ -15,7 +15,7 @@ function makeNoelEffect(art) {
   const sheets=new Map();
   function frames(name){
     if(!sheets.has(name)){
-      const img=new Image(); img.src='santa/'+name+'.webp?v=41';sheets.set(name,img);
+      const img=new Image(); img.src='santa/'+name+'.webp?v=42';sheets.set(name,img);
     }
     return sheets.get(name);
   }
@@ -296,7 +296,7 @@ function makeNoelEffect(art) {
     loading=true;
     const token=epoch;
     try {
-      const {createNoel}=await import('./actor.js?v=41');
+      const {createNoel}=await import('./actor.js?v=42');
       if(token!==epoch) return;
       const model=await createNoel(768);
       if(token!==epoch){model.dispose();return;}

@@ -113,13 +113,26 @@ diffuseColor*=sampledDiffuseColor;`)
     return fur;
   }
   const coatFur=strands(1.35,.35,.50),beardHair=strands(1.4,1.1,.42),puff=strands(1.7,.3,.50);
+  // Velvet pile catches light across folds. Keep the leather and metal
+  // response separate from velvet, including where the belt curves away.
   const velvetCoat=cloth.clone();
-  velvetCoat.bumpMap=atlas;velvetCoat.bumpScale=.22;velvetCoat.roughness=.84;
-  // The beard rests on the coat, so it leaves a soft shadow there.
+  velvetCoat.bumpMap=atlas;velvetCoat.bumpScale=.32;velvetCoat.roughness=.81;
   velvetCoat.onBeforeCompile=shader=>{
     shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
-{vec2 q=vMapUv*${art.width.toFixed(1)};q.y=${art.height.toFixed(1)}-q.y;
-float w=118.*(1.-clamp((q.y-34.)/158.,0.,1.));diffuseColor.rgb*=1.-.55*smoothstep(w+20.,w-30.,abs(q.x-928.))*step(q.y,200.);}`);
+vec2 suitPx=vec2(vMapUv.x,1.-vMapUv.y)*1254.;
+float torso=step(680.,suitPx.x)*(1.-step(600.,suitPx.y));
+float belt=torso*smoothstep(246.,254.,suitPx.y)*(1.-smoothstep(310.,317.,suitPx.y));
+float nap=smoothstep(.016,.13,diffuseColor.r-2.2*diffuseColor.g)*(1.-belt);
+float bib=118.*(1.-clamp((suitPx.y-34.)/158.,0.,1.));
+diffuseColor.rgb*=1.-torso*.54*(1.-smoothstep(bib-30.,bib+20.,abs(suitPx.x-928.)))*step(suitPx.y,200.);
+diffuseColor.rgb*=mix(vec3(1.),vec3(.79,.73,.95),nap);
+diffuseColor.rgb*=mix(vec3(1.),vec3(.53,.52,.56),belt*(1.-smoothstep(.08,.25,diffuseColor.r)));`)
+      .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+roughnessFactor=mix(roughnessFactor,.46,belt);`)
+      .replace('#include <opaque_fragment>',`
+float rim=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),2.);
+outgoingLight+=nap*rim*vec3(.17,.018,.027);
+#include <opaque_fragment>`);
   };
   function joint(parent,name,x=0,y=0,z=0){
     const n=new T.Group(); n.name=name;n.position.set(x,y,z);parent.add(n);return n;
@@ -196,7 +209,7 @@ float w=118.*(1.-clamp((q.y-34.)/158.,0.,1.));diffuseColor.rgb*=1.-.55*smoothste
   }
   // One gloved hand with sixteen bones, modelled in scripts/bake_hand.mjs. The
   // left one is its mirror image. Fingers lie along -Y with the back to +Z.
-  const leather=new T.MeshPhysicalMaterial({color:0xfffcf7,emissive:0x28272a,roughness:.72,specularIntensity:.32,vertexColors:true});
+  const leather=new T.MeshPhysicalMaterial({color:0xf8f5ee,emissive:0x111114,roughness:.61,specularIntensity:.40,vertexColors:true});
   const cut={value:9};
   leather.onBeforeCompile=shader=>{
     shader.uniforms.cut=cut;
@@ -210,7 +223,18 @@ return mix(mix(mix(speck(i),speck(i+vec3(1,0,0)),f.x),mix(speck(i+vec3(0,1,0)),s
       .replace('#include <map_fragment>',`if(hide_.y>cut)discard;
 // The fur cuff shades the wrist.
 diffuseColor.rgb*=1.-(cut>5.?.42:.16)*smoothstep(-3.6,-.9,hide_.y);
-diffuseColor.rgb*=.94+.05*hide(hide_*4.5)+.05*hide(hide_*1.1);
+float grain=hide(hide_*4.5);
+diffuseColor.rgb*=.88+.09*grain+.09*hide(hide_*1.1);
+// The leather gathers at the wrist and pinches at the finger joints.
+float v=-hide_.y,across=hide_.x;
+float joint=v+.19*cos(across*2.6)-.15*hide_.z;
+float gathering=(1.-smoothstep(1.4,4.6,v))*sin(10.*joint+.8*sin(across*1.5));
+float fingerFold=exp(-abs(joint-13.1)*2.7)+.7*exp(-abs(joint-15.7)*3.);
+diffuseColor.rgb*=1.+.082*gathering-.16*fingerFold;
+float palm=1.-smoothstep(-1.7,-.2,hide_.z);
+float crease=abs(v-7.35+.22*across-.045*across*across);
+diffuseColor.rgb*=1.-palm*.16*exp(-crease*6.);
+diffuseColor.rgb*=mix(vec3(1.),vec3(.98,.86,.84),1.-smoothstep(.4,4.,v));
 // Fine wrist stitching and compression folds at the finger joints.
 float seam=abs(hide_.y+3.65+.11*sin(hide_.x*.85));
 diffuseColor.rgb*=1.-.19*(1.-smoothstep(.035,.105,seam))*step(.26,fract(hide_.x*2.4));
@@ -245,7 +269,7 @@ if(hide_.z>.2){
   // little finger, then the thumb's three joints.
   const grips={
     rest:[.22,.34,.20,-.3, .30,.42,.25,-.1, .38,.48,.28,-.1, .46,.50,.30,-.4, .22,.18,.16],
-    open:[-.04,.10,.06,1, .0,.10,.06,1, .03,.12,.08,1, .06,.16,.10,1, -.22,-.04,.0],
+    open:[-.03,.13,.07,.86, .01,.14,.07,.83, .06,.18,.10,.90, .12,.22,.13,.94, -.22,-.04,.0],
     hold:[.36,.52,.34,.3, .42,.56,.36,.2, .46,.58,.38,.1, .50,.56,.36,0, .30,.28,.26],
     rest_on:[.56,.66,.40,-.3, .58,.70,.42,-.1, .62,.72,.44,-.1, .68,.70,.42,-.5, .30,.30,.20],
     kiss:[.12,.22,.14,-.8, .14,.24,.15,-.3, .18,.28,.18,-.5, .24,.32,.2,-1, .32,.2,.12],
@@ -253,7 +277,7 @@ if(hide_.z>.2){
   };
   function makeHand(parent,s) {
     const mirror=joint(parent,'Glove'),turn=joint(mirror,'Wrist',0,.6,0);
-    mirror.scale.set(-s*1.28,1.28,1.28);
+    mirror.scale.set(-s*1.18,1.15,1.19);
     const mesh=new T.SkinnedMesh(skinned.geo,leather),bones=[];
     const J=i=>new T.Vector3(...skinned.joints.subarray(3*i,3*i+3));
     for(let i=0;i<16;i++){
@@ -321,17 +345,17 @@ if(hide_.z>.2){
     const bootRows=[[966,790,892,8,0],[996,796,889,8.1,0],[1044,801,884,8,0],[1114,808,882,7,0],[1150,808,884,9,1],[1182,801,884,13,5],[1208,795,889,15,7],[1234,792,889,15,7],[1237,843,845,.3,7]];
     const mirror=rows=>s<0?rows:rows.map(([v,l,r,d,z])=>[v,1850-r,1850-l,d,z]);
     const cx=s<0?844:1006;
-    loft(leg,mirror(legRows),cx,.15,1237*.15-88);
+    loft(leg,mirror(legRows),cx,.15,1237*.15-88,velvetCoat);
     loft(foot,mirror(bootRows),cx,.15,1237*.15,boot);
     foot.rotation.y=s*.12;
     const upper=joint(body,key+'Arm',s*23.5,6,0),fore=joint(upper,key+'Elbow',0,-30);
     const hand=joint(fore,key+'Hand',0,-26);
     arms.push({side:s,upper,fore,hand});
     // Overlapping rounded ends keep elbows covered throughout the wave.
-    loft(upper,[[647,304,317,1,0],[658,278,346,6,0],[686,253,377,9,0],[729,243,385,11,0],[829,245,373,10.4,0],[890,248,372,10,0],[919,252,365,9,0],[945,270,349,6,0],[957,301,318,1,0]],309,.153,110.5);
+    loft(upper,[[647,304,317,1,0],[658,278,346,6,0],[686,253,377,9,0],[729,243,385,11,0],[829,245,373,10.4,0],[890,248,372,10,0],[919,252,365,9,0],[945,270,349,6,0],[957,301,318,1,0]],309,.153,110.5,velvetCoat);
     // Cloth and fur are a little slimmer than painted, so the hand suits the arm.
     const sleeve=joint(fore,key+'Sleeve');sleeve.scale.set(.86,1,.86);
-    loft(sleeve,[[815,300,318,2,0],[833,260,361,8,0],[869,247,371,10,0],[923,248,366,10,0],[963,245,367,10,0],[983,233,383,11,0],[1009,227,390,12,0],[1046,231,383,12,0,1040],[1058,252,366,10,0,1034],[1061,290,325,3,0,1028]],309,.145,127,cloth,null,.17,coatFur);
+    loft(sleeve,[[815,300,318,2,0],[833,260,361,8,0],[869,247,371,10,0],[923,248,366,10,0],[963,245,367,10,0],[983,233,383,11,0],[1009,227,390,12,0],[1046,231,383,12,0,1040],[1058,252,366,10,0,1034],[1061,290,325,3,0,1028]],309,.145,127,velvetCoat,null,.17,coatFur);
     arms.at(-1).glove=makeHand(hand,s);
   }
   const present=joint(root,'Surprise');
@@ -369,6 +393,32 @@ if(hide_.z>.2){
   }
   for(const [y,z] of [[6.65,22.7],[-4.1,26.6],[-15.2,29.3]])
     detail(body,new T.SphereGeometry(1.5,18,12),.4,y,z);
+  // Raised buckle and prong. A thin inset behind the bevel darkens the rim.
+  const edging=[];
+  function trim(parent,geos){
+    const merged=T.mergeGeometries(geos);
+    detail(parent,merged,0,0,0);
+    geos.forEach(part=>part.dispose());
+  }
+  for(const side of [-1,1]){
+    edging.push(new T.BoxGeometry(.82,10.2,1.15).translate(side*6.2,-23.6,30.82));
+    edging.push(new T.BoxGeometry(13.1,.88,1.15).translate(0,-23.6+side*5.25,30.82));
+  }
+  edging.push(new T.BoxGeometry(7.7,.48,.73).translate(-2.55,-23.6,31.45));
+  trim(body,edging);
+  // Braided gold piping above the ivory cuffs, attached to the elbow rig.
+  for(const {fore} of arms){
+    const braid=[];
+    for(const y of [-10.85,-12.5]){
+      braid.push(new T.TorusGeometry(8.62,.22,6,48).rotateX(Math.PI/2).translate(0,y,0));
+    }
+    const points=Array.from({length:80},(_,i)=>{
+      const a=i*pi/40;
+      return new T.Vector3(8.66*cos(a),-11.66+.58*sin(a*16),8.66*sin(a));
+    });
+    braid.push(new T.TubeGeometry(new T.CatmullRomCurve3(points,true),112,.19,5,true));
+    trim(fore,braid);
+  }
   // A heavy hat tip on a soft cap: a damped spring pulled by the head.
   const swing={x:0,y:0,vx:0,vy:0,t:0,lean:0};
   const blinkAt=t=>{

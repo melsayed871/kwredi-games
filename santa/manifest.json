@@ -307,8 +307,8 @@
     "equipmentOffArtifactFree": false
   },
   "metrics": {
-    "triangles": 343344,
-    "drawCalls": 36,
+    "triangles": 347948,
+    "drawCalls": 39,
     "materials": 12,
     "rig": "Parented joints with skinned gloves and expression shaders",
     "cameraActions": [
