@@ -164,7 +164,7 @@ function makeNoelEffect(art) {
       postMessage(data){frame.contentWindow.tracker.onmessage({data});},
       terminate(){frame.remove();}
     };
-    frame.src='santa/tracker.html?v=36';
+    frame.src='santa/tracker.html?v=37';
     frame.onload=()=>{
       const target=frame.contentWindow;
       if(!target?.tracker){job.onerror();return;}
@@ -179,7 +179,7 @@ function makeNoelEffect(art) {
   function track(local=false) {
     const token=epoch; jobStart=performance.now();
     try {
-      const job=worker=local?localTracker():new Worker('santa/pose.js?v=36');
+      const job=worker=local?localTracker():new Worker('santa/pose.js?v=37');
       function fail() {
         if(token!==epoch || worker!==job)return;
         job.terminate(); worker=null; ready=false; stillDone=false;
@@ -222,7 +222,7 @@ function makeNoelEffect(art) {
     loading=true;
     const token=epoch;
     try {
-      const {createNoel}=await import('./actor.js?v=36');
+      const {createNoel}=await import('./actor.js?v=37');
       if(token!==epoch) return;
       const model=await createNoel(768);
       if(token!==epoch){model.dispose();return;}
@@ -424,7 +424,7 @@ function makeNoelEffect(art) {
     if(requested||lensFailed)return;
     requested=true;
     const token=epoch;
-    import('./lenses.js?v=36').then(({createLenses})=>{
+    import('./lenses.js?v=37').then(({createLenses})=>{
       if(token!==epoch)return;
       lenses=createLenses();
       const small=navigator.hardwareConcurrency<=4||navigator.deviceMemory<=3;

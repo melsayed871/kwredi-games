@@ -4,14 +4,17 @@
 'use strict';
 (()=>{
 const inWorker=typeof importScripts==='function';
-if(inWorker){self.exports={};importScripts('local.js?v=36','vision.js?v=36');}
+if(inWorker){self.exports={};importScripts('local.js?v=37','vision.js?v=37');}
 const channel=inWorker?self:self.tracker;
 if(!channel)return;
 const {FaceLandmarker,FilesetResolver}=self.exports;
 delete self.exports;
 const WASM='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/wasm';
 const MODEL='https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
-const canvas=()=>inWorker?{}:{canvas:document.createElement('canvas')};
+// Always hand the library its canvas. It only trusts OffscreenCanvas on WebKit
+// when the user agent carries Safari's version number, so in Chrome, Edge and
+// in-app browsers on iPhone it reached for a document and crashed the worker.
+const canvas=()=>({canvas:inWorker?new OffscreenCanvas(1,1):document.createElement('canvas')});
 // WebKit has had GPU process crashes and scrambled results with this delegate,
 // so Apple mobile devices use the SIMD CPU path. It is fast on their chips.
 const agent=self.navigator;
@@ -86,5 +89,5 @@ async function start(){
   channel.postMessage({ready:true,delegate});
 }
 if(inWorker&&(typeof OffscreenCanvas==='undefined'||!new OffscreenCanvas(2,2).getContext('webgl2')))channel.postMessage({failed:true});
-else start().catch(()=>channel.postMessage({failed:true}));
+else start().catch(error=>channel.postMessage({failed:true,why:String(error?.message||error).slice(0,160)}));
 })();

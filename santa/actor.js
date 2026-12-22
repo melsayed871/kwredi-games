@@ -1,6 +1,6 @@
 // Papa Noël. Centimetres, Y up, +Z facing camera, rigid joints. Cross sections
 // specify the scanline, left/right UV boundaries, depth radius and Z offset.
-import * as T from './engine.js?v=36';
+import * as T from './engine.js?v=37';
 const pi=Math.PI, sin=Math.sin, cos=Math.cos;
 const clamp=n=>Math.max(0,Math.min(1,n));
 export async function createNoel(resolution=640) {

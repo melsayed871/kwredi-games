@@ -1,18 +1,18 @@
 // Network first (players always get the newest version when online), cache as offline fallback.
 // Bump the version on every release.
-const CACHE = 'sky-tower-v36';
+const CACHE = 'sky-tower-v37';
 // The face and body trackers are large, versioned and never change in place.
 // Keep them across releases so lenses open straight away, even offline.
 const TRACKERS = 'redi-ar-1.5.0';
 const tracker = url => /^https:\/\/(cdn\.jsdelivr\.net\/npm\/@mediapipe\/tasks-vision@|storage\.googleapis\.com\/mediapipe-models\/)/.test(url);
-const FILES = ['./', 'index.html', 'lines.js?v=15', 'sound.js?v=15', 'hearts.js?v=15', 'arcade.js?v=15', 'look.js?v=19', 'howto.js?v=15', 'home.js?v=15', 'hunt.js?v=15', 'players.js?v=15', 'board.js?v=15', 'wares.js?v=15', 'menu.js?v=32', 'tracking.js?v=27', 'trees.js?v=30', 'tree-match.js?v=30', 'tree-data.js?v=30', 'santa/track.js?v=36', 'santa/effect.js?v=36', 'santa/local.js?v=36', 'santa/vision.js?v=36', 'santa/pose.js?v=36', 'santa/tracker.html?v=36', 'santa/actor.js?v=36', 'santa/walk.webp?v=31', 'santa/noel.png', 'santa/faces.js?v=36', 'santa/lenses.js?v=36', 'santa/facemesh.js?v=36', 'santa/lenses.webp?v=36', 'santa/holiday.webp?v=34', 'santa/engine.js?v=36', 'camera-fx.js?v=36', 'camera.js?v=36', 'camera.css?v=36', 'shop.js?v=15', 'voice/en/hi.mp3', 'voice/en/cheer.mp3', 'voice/en/fun.0.mp3', 'voice/ar/hi.mp3', 'voice/ar/cheer.mp3', 'voice/ar/fun.0.mp3', 'music/tracks.json', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];  // remaining voice clips and songs are cached on first play
+const FILES = ['./', 'index.html', 'lines.js?v=15', 'sound.js?v=15', 'hearts.js?v=15', 'arcade.js?v=15', 'look.js?v=19', 'howto.js?v=15', 'home.js?v=15', 'hunt.js?v=15', 'players.js?v=15', 'board.js?v=15', 'wares.js?v=15', 'menu.js?v=32', 'tracking.js?v=27', 'trees.js?v=30', 'tree-match.js?v=30', 'tree-data.js?v=30', 'santa/track.js?v=37', 'santa/effect.js?v=37', 'santa/local.js?v=37', 'santa/vision.js?v=37', 'santa/pose.js?v=37', 'santa/tracker.html?v=37', 'santa/actor.js?v=37', 'santa/walk.webp?v=31', 'santa/noel.png', 'santa/faces.js?v=37', 'santa/lenses.js?v=37', 'santa/facemesh.js?v=37', 'santa/lenses.webp?v=37', 'santa/holiday.webp?v=34', 'santa/engine.js?v=37', 'camera-fx.js?v=37', 'update.js?v=37', 'frames/previews.webp?v=37', 'frames/christmas.webp?v=37', 'frames/newyear.webp?v=37', 'camera.js?v=37', 'camera.css?v=37', 'shop.js?v=15', 'voice/en/hi.mp3', 'voice/en/cheer.mp3', 'voice/en/fun.0.mp3', 'voice/ar/hi.mp3', 'voice/ar/cheer.mp3', 'voice/ar/fun.0.mp3', 'music/tracks.json', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];  // remaining voice clips and songs are cached on first play
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE && k !== TRACKERS).map(k => caches.delete(k)))));
   self.clients.claim();
 });
 self.addEventListener('fetch', e => {
-  if (e.request.method !== 'GET') return;
+  if (e.request.method !== 'GET' || /\/version\.json$/.test(new URL(e.request.url).pathname)) return;
   if (tracker(e.request.url)) {
     e.respondWith(caches.open(TRACKERS).then(async c => {
       const hit = await c.match(e.request);
@@ -23,6 +23,8 @@ self.addEventListener('fetch', e => {
     }));
     return;
   }
-  e.respondWith(fetch(e.request).then(r => { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); return r; })
+  // Pages are always checked with the server, never taken from the HTTP cache.
+  const page = e.request.mode === 'navigate';
+  e.respondWith((page ? fetch(e.request.url, { cache:'no-cache', credentials:'same-origin' }) : fetch(e.request)).then(r => { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); return r; })
     .catch(() => caches.match(e.request).then(r => r || caches.match('index.html'))));
 });

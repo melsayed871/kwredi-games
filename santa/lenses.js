@@ -1,8 +1,8 @@
 // Face lenses. Every piece is modelled in centimetres on the canonical face, then
 // posed with the tracked 3D head. An invisible head writes depth first, so brims,
 // crowns and glasses disappear behind the real person instead of floating on top.
-import * as T from './engine.js?v=36';
-import {VERTS,UVS,TRIS} from './facemesh.js?v=36';
+import * as T from './engine.js?v=37';
+import {VERTS,UVS,TRIS} from './facemesh.js?v=37';
 
 const pi=Math.PI,TAU=pi*2,HALF=Math.tan(31.5*pi/180);
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
@@ -784,5 +784,7 @@ export function createLenses({mannequin=false}={}){
   }
   // Compile a lens before it is needed so choosing it never stalls the feed.
   const warm=name=>{if(BUILD[name])model(name);};
-  return {draw,tune,dispose,warm,get quality(){return quality;},canvas:renderer.domElement};
+  // The modelling kit, shared with scripts/frame_art.mjs to render the frames.
+  const kit=()=>({T,renderer,scene,flex,rig,furs,key,rim,ambient,V,ease,clamp,drawn,mat,velvet,satin,metal,gem,gloss,plain,ice,fur,sheet,sweep,ball,mesh,leaf,holly,bell,bow,nap});
+  return {draw,tune,dispose,warm,kit,get quality(){return quality;},canvas:renderer.domElement};
 }

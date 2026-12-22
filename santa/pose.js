@@ -2,10 +2,11 @@
 'use strict';
 (()=>{
 const inWorker=typeof importScripts==='function';
-if(inWorker){self.exports={};importScripts('local.js?v=36','vision.js?v=36');}
+if(inWorker){self.exports={};importScripts('local.js?v=37','vision.js?v=37');}
 const channel=inWorker?self:self.tracker;
 if(!channel)return;
-const canvasOption=()=>inWorker?{}:{canvas:document.createElement('canvas')};
+// See faces.js: without this, Chrome on iPhone cannot run the worker.
+const canvasOption=()=>({canvas:inWorker?new OffscreenCanvas(1,1):document.createElement('canvas')});
 const {PoseLandmarker,FaceDetector,FilesetResolver}=self.exports;
 delete self.exports;
 const wasm='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/wasm';
@@ -81,14 +82,15 @@ function seated(body,world) {
 async function init() {
   const files=await FilesetResolver.forVisionTasks(wasm);
   let faces;
-  const extraModel=FaceDetector.createFromOptions(files,{...canvasOption(),
-      baseOptions:{modelAssetPath:models+'face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite',delegate:'CPU'},
-      minDetectionConfidence:.55
-    }).then(model=>{faces=model;}).catch(()=>{ /* Optional model is offline. */ });
   const detector=await PoseLandmarker.createFromOptions(files,{...canvasOption(),
     baseOptions:{modelAssetPath:models+'pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',delegate:'CPU'},
     runningMode:'VIDEO',numPoses:maxGuests,outputSegmentationMasks:true,minPoseDetectionConfidence:.34
   });
+  // One at a time: two tasks starting together share a loader and one fails.
+  const extraModel=FaceDetector.createFromOptions(files,{...canvasOption(),
+      baseOptions:{modelAssetPath:models+'face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite',delegate:'CPU'},
+      minDetectionConfidence:.55
+    }).then(model=>{faces=model;}).catch(()=>{ /* Optional model is offline. */ });
   // Do not stall a camera session on the optional face model.
   await Promise.race([extraModel,new Promise(resolve=>setTimeout(resolve,350))]);
   channel.onmessage=({data})=>{
@@ -166,6 +168,6 @@ async function init() {
 }
 if(inWorker && (typeof OffscreenCanvas==='undefined'|| !new OffscreenCanvas(2,2).getContext('webgl2'))){
   channel.postMessage({failed:true});
-}else init().catch(()=>channel.postMessage({failed:true}));
+}else init().catch(error=>channel.postMessage({failed:true,why:String(error?.message||error).slice(0,160)}));
 
 })();

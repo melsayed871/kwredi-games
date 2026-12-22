@@ -14,7 +14,9 @@ From version 1.0 this library reports usage metrics to Google by default, and it
 - track.js aims, lifts, steadies and predicts. The stock detector misses faces narrower than about a fifth of a 9:16 frame, so groups and distant guests get a tighter crop. Every crop is converted to one full-frame camera. An adaptive filter removes jitter, and poses are carried forward to the frame being drawn.
 - lenses.js models everything in centimetres on the canonical face (facemesh.js). An invisible head writes depth first so brims and glasses pass behind the real one. Fur is drawn in shells. Hat tails swing on a spring. Beards follow the jaw. Face paint is drawn in UV space and stretched over the live points.
 - To add a lens, write a builder, add it to BUILD and LENSES, optionally add a PAINT entry, add its name to lensNames in camera.js and run scripts/bake_lenses.cjs for the picker thumbnails.
-- camera-fx.js holds the colour looks and the party frames.
+- camera-fx.js holds the colour looks, frame captions and animated lights. The frame artwork is modelled in scripts/frame_art.mjs with the same kit and rendered to frames/*.webp by scripts/bake_frames.cjs.
+- Always pass the tracker its own canvas and start one tracker at a time. Without the first, Chrome on iPhone crashes the worker. Without the second, one of the two fails to load.
+- On each release bump BUILD in update.js, version.json, the cache name in sw.js and the ?v= numbers together. Open tabs then refresh themselves when nobody is playing.
 
 pose.js loads when Santa, a lens or a tree is used. Frames, points and masks stay in memory on the device. Auto uses headroom, shoulder spacing and visible hip and knee landmarks. Hand raises trigger a wave or snow after a short hold. The fallback uses a tapped shoulder position. The worker combines up to six pose masks and uses face positions to cover gaps when shoulders overlap. Faces too small for the dense model get a 3D hat from the eye line.
 

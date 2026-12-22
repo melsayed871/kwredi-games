@@ -128,7 +128,7 @@ const RediCamera = (() => {
           <button data-cam="santa" aria-expanded="false" aria-controls="santa-list">${icon('santa')}<span>${L('Santa','بابا نويل')}</span></button>
           </div>
           <div class="effect-list strip" id="frames-list" hidden>
-            ${frames.map(([en,ar,accent,base],i)=>`<button data-cam="border-${i}" style="--accent:${accent};--base:${base}"><i></i><span>${L(en,ar)}</span></button>`).join('')}
+            ${frames.map(([en,ar,accent,base],i)=>`<button data-cam="border-${i}" style="--accent:${accent};--base:${base};--cell:${i}"><i></i><span>${L(en,ar)}</span></button>`).join('')}
           </div>
           <div class="effect-list strip" id="looks-list" hidden>
             <button data-cam="soft" aria-pressed="false"><i class="soft">${icon('pose')}</i><span>${L('Soft skin','بشرة ناعمة')}</span></button>
@@ -270,12 +270,6 @@ const RediCamera = (() => {
     const hatOn=name=>name==='hat-'+(santa.hats?santa.hatStyle:'off');
     const lookOn=name=>name==='soft'?!!santa.soft:name==='look-'+lookId;
     const frameOn=name=>name==='border-'+frameId;
-    let painted=false;
-    function framePreviews() {
-      if(painted||!art.naturalWidth)return;
-      painted=true;
-      [...frameList.children].forEach((b,i)=>b.firstElementChild.replaceChildren(CameraFX.preview(i,art)));
-    }
     function treeUI() {
       const id = trees.id, placing = trees.hint();
       const label = id ? L('Tree ','شجرة ') + id : L('Trees','الشجر');
@@ -419,7 +413,9 @@ const RediCamera = (() => {
     let fitGroup=false;
     let smileUntil=0, lookId=0, lightOn=false, torch=null, placed=false, hinted=false, frameId=test||treeLink?frames.length-1:new URLSearchParams(location.search).get('frame')==='2027'?1:0;
     let holiday = !test && !treeLink, delay = 0, tick, held, press, quick;
-    root.classList.toggle('event', holiday);
+    // Tell the layout how much of the caption to keep clear of the buttons.
+    const caption=()=>{root.classList.toggle('event',holiday);root.style.setProperty('--clear',holiday?frames[frameId][6]||60:14);if(holiday)CameraFX.load(frameId);};
+    caption();
     function cancelTimer() {
       clearInterval(tick); tick = null; count.hidden = true;
     }
@@ -493,7 +489,7 @@ const RediCamera = (() => {
       source = input; badge.textContent = '';
       santa.still = input !== feed;
       // In a selfie KWREDi waits beside you instead of covering your face.
-      if (!placed) Object.assign(pos, mirrored ? {x:.82,y:.86,size:.25} : {x:.5,y:.66,size:.53});
+      if (!placed) Object.assign(pos, mirrored ? {x:.84,y:.7,size:.23} : {x:.5,y:.66,size:.53});
       const track = input === feed && !mirrored ? feed.srcObject?.getVideoTracks()[0] : null;
       try { torch = track?.getCapabilities?.().torch ? track : null; } catch { torch = null; }
       mode('live');
@@ -690,7 +686,7 @@ const RediCamera = (() => {
       pos.talking = sounds && video && audio.talking();
       if (!trees.hint() && (trees.id || (!recording?.trees && (lock !== 'lost' || now - lostSince < 100)))) {
         const actor = trees.id ? (santa.detecting ? null : trees.draw(g,pos,now))
-          : santa.mode==='off' ? pos : {...pos,x:.81,y:holiday?.80:.91,size:.21};
+          : santa.mode==='off' ? pos : {...pos,x:.83,y:.72,size:.21};
         santa.draw(g,now,actor?.tree,true);
         if (actor && actor!==pos) {
           // Reserve the opposite edge for KWREDi, clear of the whole group.
@@ -718,7 +714,7 @@ const RediCamera = (() => {
         g.drawImage(canvas, view.x * w - cw / 2, view.y * h - ch / 2, cw, ch, 0, 0, w, h);
       }
       if (lookId) CameraFX.look(g,w,h,lookId,now);
-      if (holiday) CameraFX.frame(g,w,h,now,frameId,art);
+      if (holiday) CameraFX.frame(g,w,h,now,frameId);
       if(smileUntil && state==='live'){
         if(now>smileUntil){smileUntil=0;message(L('Tap to take a photo','دوس للتصوير'));}
         else if(now>smileUntil-11300 && santa.smiling && !shutter.disabled){
@@ -932,7 +928,7 @@ const RediCamera = (() => {
       }
       if (name === 'pick') { picker.click(); return; }
       if (state !== 'live' && state !== 'recording') return;
-      if(name==='party'){framePreviews();strip(frameList,'party',frameOn);return;}
+      if(name==='party'){strip(frameList,'party',frameOn);return;}
       if(name==='looks'){strip(looksList,'looks',lookOn);return;}
       if(name==='light'){toggleLight();return;}
       if(name==='soft'){
@@ -941,7 +937,7 @@ const RediCamera = (() => {
       if(name?.startsWith('look-')){lookId=Number(name.slice(5));choose(looksList,lookOn);control('looks').setAttribute('aria-pressed',String(!!lookId));return;}
       if(name?.startsWith('border-')){
         frameId=Number(name.slice(7));holiday=frameId!==frames.length-1;
-        root.classList.toggle('event',holiday);control('party').setAttribute('aria-pressed',String(holiday));
+        caption();control('party').setAttribute('aria-pressed',String(holiday));
         choose(frameList,frameOn);message('');return;
       }
       if(name==='smile'){

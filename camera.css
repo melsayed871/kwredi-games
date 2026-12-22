@@ -233,12 +233,6 @@
 @media (orientation:portrait) and (max-width:359px) {
   #redi-camera .modes button {min-width:46px;padding:0 3px;font-size:12px}
 }
-/* Leave the event ribbon visible under the live action buttons. */
-@media (orientation:portrait) {
-  #redi-camera.event .tricks {bottom:calc(216px + env(safe-area-inset-bottom))}
-  #redi-camera.event[data-state=recording] .tricks {bottom:calc(152px + env(safe-area-inset-bottom))}
-  #redi-camera.event.has-tricks .notice {bottom:auto;top:calc(64px + env(safe-area-inset-top));max-width:66%}
-}
 @media (orientation:landscape) {
   #redi-camera.event .tricks {bottom:62px}
   #redi-camera.event.has-tricks .notice {bottom:116px}
@@ -268,14 +262,14 @@
 #redi-camera .effect-list.strip button[aria-pressed=true] i { box-shadow:0 0 0 3px var(--gold); transform:scale(1.07) }
 #redi-camera .effect-list.strip svg { width:28px; height:28px; color:#fff }
 #redi-camera #hat-list i[style] {
-  background:url(santa/lenses.webp?v=36) calc(var(--cell)*100%/11) 0/1200% 100%,radial-gradient(circle at 50% 32%,#6a5570,#25202f);
+  background:url(santa/lenses.webp?v=37) calc(var(--cell)*100%/11) 0/1200% 100%,radial-gradient(circle at 50% 32%,#6a5570,#25202f);
 }
 #redi-camera #hat-list i.smile { background:#8a1437 }
 #redi-camera #looks-list i.soft { background:linear-gradient(135deg,#ffe3d3,#e59a86) }
 #redi-camera #looks-list i.soft svg { color:#5b2620 }
 #redi-camera #frames-list button { width:66px; min-height:118px }
 #redi-camera #frames-list i { width:50px; height:88px; border-radius:9px; background:var(--base) }
-#redi-camera #frames-list canvas { position:static; width:50px; height:88px; pointer-events:none }
+#redi-camera #frames-list button:not(:last-child) i { background:url(frames/previews.webp?v=37) calc(var(--cell)*100%/8) 0/900% 100% }
 #redi-camera.strip-open .tricks, #redi-camera.strip-open .tools { visibility:hidden }
 #redi-camera.strip-open .notice, #redi-camera.strip-open.has-tricks .notice { bottom:auto; top:calc(110px + env(safe-area-inset-top)); max-width:62% }
 
@@ -309,3 +303,52 @@
 #redi-camera.lit [data-cam=shutter] { border-color:#2a2433 }
 #redi-camera.lit [data-cam=shutter]::before { box-shadow:0 0 0 1px #0002 }
 @media (prefers-reduced-motion:reduce) { #redi-camera .effect-list.strip i { transition:none } }
+
+/* Portrait: the 9:16 picture is as large as the screen allows and the controls
+   float over it, so what you see is exactly what is saved. --clear is how much
+   of the frame's caption (in 400ths of the width) must stay visible below them. */
+@media (orientation:portrait) {
+  #redi-camera {
+    --pic:min(100vw,56.25dvh); --gap:calc(100dvh - min(100dvh,177.7778vw)); --shutter:76px; --row:10px;
+    --base:max(calc(var(--gap) + var(--clear,14)*var(--pic)/400),calc(10px + env(safe-area-inset-bottom)));
+    --dock:calc(var(--base) + var(--shutter) + var(--row) + 46px);
+    background:#090911;
+  }
+  #redi-camera .scene { position:absolute; inset:0 }
+  #redi-camera .scene > canvas, #redi-camera .preview > * {
+    inset:0 auto auto 50%; transform:translateX(-50%); width:var(--pic); height:min(100dvh,177.7778vw);
+  }
+  #redi-camera footer, #redi-camera[data-state=recording] footer, #redi-camera.lit footer {
+    position:absolute; inset:auto 0 0; z-index:2; gap:var(--row); padding:0 8px var(--base); background:none; pointer-events:none;
+  }
+  #redi-camera footer > * { pointer-events:auto }
+  #redi-camera .shoot { pointer-events:none }
+  #redi-camera .shoot > * { pointer-events:auto }
+  #redi-camera .modes { background:#14141fc7; box-shadow:inset 0 0 0 1px #ffffff24 }
+  #redi-camera .shoot button:not([data-cam=shutter]), #redi-camera .actions button { background:#14141fc7; box-shadow:inset 0 0 0 1px #ffffff35 }
+  #redi-camera [data-cam=shutter] { width:var(--shutter); height:var(--shutter); box-shadow:0 0 0 3px #0000002e,0 2px 14px #0007 }
+  #redi-camera [data-cam=shutter]::before { width:calc(var(--shutter) - 16px); height:calc(var(--shutter) - 16px) }
+  #redi-camera .tree-controls { bottom:calc(var(--base) + var(--shutter) + var(--row)) }
+  #redi-camera .effect-triggers button { background:#14141fc7; box-shadow:inset 0 0 0 1px #ffffff35 }
+  #redi-camera .effect-triggers button[aria-pressed=true] { background:var(--gold) }
+  #redi-camera .effect-triggers button.detected { background:#005039 }
+  #redi-camera [data-cam=santa].detected { background:#a60720 }
+  #redi-camera .tools { top:calc(min(100dvh,177.7778vw)*.36) }
+  #redi-camera .notice { bottom:calc(var(--dock) + 12px) }
+  #redi-camera .tricks { bottom:calc(var(--dock) + 10px) }
+  #redi-camera[data-state=recording] .tricks { bottom:calc(var(--base) + var(--shutter) + 12px) }
+  #redi-camera.has-tricks[data-state=live] .notice { bottom:calc(var(--dock) + 66px) }
+  #redi-camera[data-state=review] .notice { bottom:calc(var(--base) + 60px) }
+  #redi-camera #santa-list { max-height:calc(100dvh - var(--dock) - 24px) }
+  #redi-camera .effect-list.strip { background:linear-gradient(#0b0b1400,#0b0b14b8 40%,#0b0b1400) }
+}
+/* A tall screen has room for the controls under the picture. */
+@media (orientation:portrait) and (max-aspect-ratio:47/100) {
+  #redi-camera { --shutter:66px; --row:4px; --base:calc(4px + env(safe-area-inset-bottom)) }
+  #redi-camera.event .tricks, #redi-camera.event[data-state=recording] .tricks { bottom:calc(var(--gap) + var(--clear,62)*var(--pic)/400 + 6px) }
+}
+@media (orientation:portrait) and (max-height:600px) {
+  #redi-camera { --shutter:64px; --row:6px }
+}
+/* The frame's own centrepiece replaces the title while you line up a shot. */
+#redi-camera.event:is([data-state=live],[data-state=review]) header b { visibility:hidden }
