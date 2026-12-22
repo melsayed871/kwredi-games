@@ -1,12 +1,12 @@
 // Papa Noël. Centimetres, Y up, +Z facing camera, rigid joints. Cross sections
 // specify the scanline, left/right UV boundaries, depth radius and Z offset.
-import * as T from './engine.js?v=39';
+import * as T from './engine.js?v=40';
 const pi=Math.PI, sin=Math.sin, cos=Math.cos;
 const clamp=n=>Math.max(0,Math.min(1,n));
 export async function createNoel(resolution=640) {
   const art=new Image();
   art.src=new URL('noel.png',import.meta.url);
-  const [glove]=await Promise.all([fetch(new URL('hand.bin?v=39',import.meta.url)).then(r=>{if(!r.ok)throw Error('hand');return r.arrayBuffer();}),art.decode()]);
+  const [glove]=await Promise.all([fetch(new URL('hand.bin?v=40',import.meta.url)).then(r=>{if(!r.ok)throw Error('hand');return r.arrayBuffer();}),art.decode()]);
   const atlas=new T.CanvasTexture(art);
   atlas.anisotropy=4;
   atlas.colorSpace=T.SRGBColorSpace;
@@ -157,7 +157,7 @@ float w=118.*(1.-clamp((q.y-34.)/158.,0.,1.));diffuseColor.rgb*=1.-.55*smoothste
         if(relief && f>0)z+=relief(src,v)*f;
         xyz.push(x,y,z);
         // Strands take their colour a little inside the painted outline.
-        const q=front?(material?src:l+(r-l)*(.5+.44*u)):l+(r-l)*(back+Math.min(.11,back*.8)*u);
+        const q=front?(material?l+(r-l)*(.5+.482*u):l+(r-l)*(.5+.44*u)):l+(r-l)*(back+Math.min(.11,back*.8)*u);
         uv.push(q/art.width,1-(rings[i][5]||v)/art.height);
         const shade=.84+.16*Math.max(f,0);
         color.push(shade,shade,shade);
@@ -192,7 +192,7 @@ float w=118.*(1.-clamp((q.y-34.)/158.,0.,1.));diffuseColor.rgb*=1.-.55*smoothste
   }
   // One gloved hand with sixteen bones, modelled in scripts/bake_hand.mjs. The
   // left one is its mirror image. Fingers lie along -Y with the back to +Z.
-  const leather=new T.MeshPhysicalMaterial({color:0xfbf8f4,emissive:0x1d1d1f,roughness:.62,specularIntensity:.42,vertexColors:true});
+  const leather=new T.MeshPhysicalMaterial({color:0xf6f9ff,emissive:0x1c1e22,roughness:.62,specularIntensity:.42,vertexColors:true});
   const cut={value:9};
   leather.onBeforeCompile=shader=>{
     shader.uniforms.cut=cut;
@@ -238,7 +238,7 @@ if(hide_.z>.2){
     rest:[.22,.34,.20,-.3, .30,.42,.25,-.1, .38,.48,.28,-.1, .46,.50,.30,-.4, .22,.18,.16],
     open:[-.04,.10,.06,1, .0,.10,.06,1, .03,.12,.08,1, .06,.16,.10,1, -.22,-.04,.0],
     hold:[.36,.52,.34,.3, .42,.56,.36,.2, .46,.58,.38,.1, .50,.56,.36,0, .30,.28,.26],
-    rest_on:[.58,.42,.26,.2, .62,.46,.28,.1, .66,.48,.30,0, .70,.46,.28,-.2, .12,.22,.16],
+    rest_on:[.56,.66,.40,-.3, .58,.70,.42,-.1, .62,.72,.44,-.1, .68,.70,.42,-.5, .30,.30,.20],
     kiss:[.12,.22,.14,-.8, .14,.24,.15,-.3, .18,.28,.18,-.5, .24,.32,.2,-1, .32,.2,.12],
     cup:[.10,.34,.24,.7, .10,.34,.24,.6, .14,.36,.24,.6, .2,.36,.24,.7, .05,.12,.1]
   };
@@ -277,7 +277,7 @@ if(hide_.z>.2){
       -.9*(hill(293,206,28,18)+hill(387,206,28,18));
   }
   loft(head,[
-    [9,289,306,.3,-2],[22,249,355,6,-2],[42,217,401,11,-2],[72,192,437,14,-2],
+    [9,289,306,.3,-2],[22,244,352,6,-2],[31,224,374,9,-2],[42,206,400,11,-2],[72,192,437,14,-2],
     [105,176,474,16,-1],[147,166,487,17,0],[176,166,488,16,0],[210,177,493,15,0],
     [240,168,517,15,.5],[277,167,519,15,1.4],[307,155,520,15,3],[341,170,515,14,5],
     [369,157,515,13,8],[402,162,502,12,12],[434,183,498,10,16],[460,191,485,8,20],
@@ -556,7 +556,12 @@ if(hide_.z>.2){
         const a=cap((900+d*d-676)/(60*d)),b=cap((676+d*d-900)/(52*d)),line=Math.atan2(dx,-dy);
         upper.rotation.set(mix(-.18,.02),0,s*mix(.28,line+a));upper.position.z=dx<0?22*k:0;
         fore.rotation.set(mix(-.38,0),0,-s*(a+b)*k);
-        hand.rotation.set(mix(.04,-.10),0,s*(-(line-b)-(s>0?.10:.16))*k);
+        // The palm lies on top of the shoulder and points at the camera, tilted
+        // with the slope, so only the fingers show, folded over the front.
+        fore.updateWorldMatrix(true,false);
+        fore.getWorldQuaternion(level).invert();
+        lay.setFromEuler(tilt.set(-1.22,s*-.12,s*-.20,'ZYX'));
+        hand.quaternion.slerpQuaternions(hand.quaternion.setFromEuler(tilt.set(.04,0,0,'XYZ')).clone(),level.multiply(lay),k);
         holding[s>0?1:0]=far<57;
       }
     }
@@ -579,7 +584,9 @@ if(hide_.z>.2){
       present.rotation.set(.08+flight*3,.46+flight*5,.09+flight*4);
       present.scale.setScalar(clamp(clock*6)*clamp((1.27-clock)*10));
     }
-    renderer.render(scene,camera);
+    // The near hand only exists in front of the guest, never on Santa's beard.
+    arms[0].glove.mesh.visible=!holding[0];
+    renderer.render(scene,camera);arms[0].glove.mesh.visible=true;
     return renderer.domElement;
   }
   function dispose() {
@@ -588,7 +595,7 @@ if(hide_.z>.2){
     atlas.dispose(); renderer.dispose(); renderer.forceContextLoss();
   }
   // Only the gloves that rest on a guest, to lay over their shoulders.
-  const solo=[];
+  const solo=[],level=new T.Quaternion(),lay=new T.Quaternion(),tilt=root.rotation.clone();
   function gloveOnly() {
     solo.length=0;
     const shown=arms.filter((a,i)=>holding[a.side>0?1:0]).map(a=>a.glove.mesh);

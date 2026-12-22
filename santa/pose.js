@@ -2,7 +2,7 @@
 'use strict';
 (()=>{
 const inWorker=typeof importScripts==='function';
-if(inWorker){self.exports={};importScripts('local.js?v=39','vision.js?v=39');}
+if(inWorker){self.exports={};importScripts('local.js?v=40','vision.js?v=40');}
 const channel=inWorker?self:self.tracker;
 if(!channel)return;
 // See faces.js: without this, Chrome on iPhone cannot run the worker.
@@ -92,7 +92,7 @@ async function init() {
   // The outline model traces hair, ears and clothes far more tightly than the
   // body model and takes a fraction of the time. Both extras are optional.
   const extras=ImageSegmenter.createFromOptions(files,{...canvasOption(),
-      baseOptions:{modelAssetPath:new URL('selfie.tflite?v=39',home).href,delegate:'CPU'},
+      baseOptions:{modelAssetPath:new URL('selfie.tflite?v=40',home).href,delegate:'CPU'},
       outputConfidenceMasks:true,outputCategoryMask:false
     }).then(model=>{outline=model;}).catch(()=>{})
     .then(()=>FaceDetector.createFromOptions(files,{...canvasOption(),
