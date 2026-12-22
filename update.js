@@ -2,7 +2,7 @@
 // on iPhone has no service worker, so an old page could run beside new files.
 // Bump BUILD, version.json and the cache name in sw.js together on a release.
 'use strict';
-const BUILD = 40;
+const BUILD = 41;
 (() => {
   let checked = 0, busy = false;
   // Never interrupt a game, the camera, a menu or someone typing a name.

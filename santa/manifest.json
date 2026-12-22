@@ -6,7 +6,7 @@
   "provenance": {
     "pipeline": "Original parametric Three.js geometry, skinned gloves and articulated joints with generated albedo atlas",
     "source": "KWREDi AR tree camera",
-    "referenceImage": "santa/noel.png"
+    "referenceImage": "santa/tefa.webp"
   },
   "files": {
     "mainModel": "santa/actor.js",
@@ -307,10 +307,10 @@
     "equipmentOffArtifactFree": false
   },
   "metrics": {
-    "triangles": 50864,
-    "drawCalls": 20,
-    "materials": 4,
-    "rig": "Rigid articulation with parented transform groups",
+    "triangles": 343344,
+    "drawCalls": 36,
+    "materials": 12,
+    "rig": "Parented joints with skinned gloves and expression shaders",
     "cameraActions": [
       "wave",
       "hug",
