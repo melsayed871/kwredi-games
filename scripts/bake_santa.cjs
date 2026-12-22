@@ -32,5 +32,19 @@ const fs=require('node:fs'),sharp=require('sharp'),{chromium}=require('playwrigh
    await sharp(sheet).resize(width).webp({quality:pose==='close'?74:84,alphaQuality:90}).toFile('santa/'+pose+'.webp');
    console.log(pose,count);
  }
+ // Selfie hug: sixteen frames of Santa, then the same sixteen of his gloves.
+ if(process.argv.length<=2 || process.argv.includes('embrace')){
+   const cell=512,frames=[];
+   await p.evaluate(async n=>{const {createNoel}=await import('./actor.js');window.actor=await createNoel(n);},cell);
+   const shoot=i=>p.evaluate(([t,clock])=>{
+     const c=actor.render('hug',t,.045,1,{near:1,clock,view:{x:12,y:150,s:104},reach:{inner:[48.6,148.5],outer:[2.9,148.5]}});
+     return [c.toDataURL(),actor.glove().toDataURL()];
+   },[4*((i+16)%16)/16,2+4*i/16]);
+   for(let i=-6;i<0;i++) await shoot(i);
+   for(let i=0;i<16;i++) (await shoot(i)).forEach((data,row)=>frames.push({input:Buffer.from(data.split(',')[1],'base64'),left:i%8*cell,top:(Math.floor(i/8)+2*row)*cell}));
+   const sheet=await sharp({create:{width:cell*8,height:cell*4,channels:4,background:'#00000000'}}).composite(frames).png().toBuffer();
+   await sharp(sheet).resize(3584).webp({quality:74,alphaQuality:90}).toFile('santa/embrace.webp');
+   console.log('embrace',16);
+ }
  } finally { await b.close(); }
 })();

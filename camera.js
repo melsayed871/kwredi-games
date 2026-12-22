@@ -290,6 +290,8 @@ const RediCamera = (() => {
         : santa.hats && santa.basicHats && santa.hasEyes ? L('Simple lenses · Face detail unavailable','فلاتر بسيطة · تفاصيل الوجه مش متاحة')
         : santa.hats && !santa.hasEyes ? (santa.status==='fallback'?L('Lenses need face tracking · Retry online','الفلاتر محتاجة تتبّع الوجه · جرّب بالإنترنت'):L('Look at the camera','بص للكاميرا'))
         : santa.mode==='sit' && santa.guest && Math.max(santa.guest.lo,1-santa.guest.hi)<.21 ? L('Frame a little wider for the seat','وسّع الكادر شوية عشان الكرسي')
+        : santa.mode!=='off' && !santa.guest && santa.waking ? L('Getting Santa ready to stand behind you…','بنجهّز بابا نويل يقف وراك…')
+        : santa.searching && !id ? L('Show your head and shoulders to Santa','ورّي راسك وكتافك لبابا نويل')
         : santa.mode==='behind' && santa.status==='search' ? L('Step into view for Behind','ادخلوا في الكادر')
         : id && santa.needsTap ? L('Tap between shoulders to hide lights','دوس بين الكتفين لإخفاء الأنوار')
         : santa.mode==='hug' && santa.status==='search' ? L('Face the camera or tap between shoulders','بص للكاميرا أو دوس بين الكتفين')
@@ -630,11 +632,16 @@ const RediCamera = (() => {
       } finally { URL.revokeObjectURL(url); }
     };
 
+    // Add ?ar to the address to see what the trackers are doing.
+    const report=/[?&]ar\b/.test(location.search)&&find('.scene').appendChild(document.createElement('pre'));
+    if(report)report.className='ar-report';
+    let reported=0;
     let inputAspect=0;
     function frame(now) {
       if (!source || (state !== 'live' && state !== 'recording') || now - lastDraw < 31) return;
       const elapsed = now - lastDraw;
       lastDraw = now;
+      if(report&&now-reported>400){reported=now;report.textContent='v'+(document.querySelector('script[src*="camera.js"]')?.src.split('v=')[1]||'')+' '+Math.round(1000/elapsed)+'fps '+source.videoWidth+'×'+source.videoHeight+'\n'+Object.entries(santa.debug).map(([k,v])=>k+': '+v).join('\n');}
       const sw = source.videoWidth || source.naturalWidth, sh = source.videoHeight || source.naturalHeight;
       if (!sw || !sh || (source === feed && feed.readyState < 2)) return false;
       if(inputAspect && Math.abs(inputAspect-sw/sh)>.1){santa.reframe();unpin();}
@@ -692,7 +699,7 @@ const RediCamera = (() => {
         if (actor && actor!==pos) {
           // Reserve the opposite edge for KWREDi, clear of the whole group.
           const guest=santa.guest;
-          if(guest && close) {actor.x=guest.dir>0?.15:.85;actor.y=.855;actor.size=.2;}
+          if(guest && close) {actor.x=guest.dir>0?.15:.85;actor.y=.885;actor.size=.17;}
           else if(guest) {
             const room=guest.dir>0?1-guest.hi:guest.lo;
             actor.x=guest.dir>0?1-room*.49:room*.49;

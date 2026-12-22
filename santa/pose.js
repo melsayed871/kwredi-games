@@ -2,7 +2,7 @@
 'use strict';
 (()=>{
 const inWorker=typeof importScripts==='function';
-if(inWorker){self.exports={};importScripts('local.js?v=38','vision.js?v=38');}
+if(inWorker){self.exports={};importScripts('local.js?v=39','vision.js?v=39');}
 const channel=inWorker?self:self.tracker;
 if(!channel)return;
 // See faces.js: without this, Chrome on iPhone cannot run the worker.
@@ -92,7 +92,7 @@ async function init() {
   // The outline model traces hair, ears and clothes far more tightly than the
   // body model and takes a fraction of the time. Both extras are optional.
   const extras=ImageSegmenter.createFromOptions(files,{...canvasOption(),
-      baseOptions:{modelAssetPath:new URL('selfie.tflite?v=38',home).href,delegate:'CPU'},
+      baseOptions:{modelAssetPath:new URL('selfie.tflite?v=39',home).href,delegate:'CPU'},
       outputConfidenceMasks:true,outputCategoryMask:false
     }).then(model=>{outline=model;}).catch(()=>{})
     .then(()=>FaceDetector.createFromOptions(files,{...canvasOption(),
@@ -116,6 +116,36 @@ async function init() {
     const d=frame.data;
     for(let i=0;i<cover.length;i++)d[4*i+3]=255*cover[i];
     channel.postMessage({...head,mask:frame},[d.buffer]);
+  }
+  // Read head and shoulders from the outline alone. Very close selfies, dark
+  // rooms and turned heads can defeat the body and face models.
+  function silhouette(cover,w,h) {
+    const rows=[];let area=0;
+    for(let y=0;y<h;y+=2){
+      let best=0,from=0,run=0;
+      for(let x=0;x<=w;x++){
+        if(x<w&&cover[y*w+x]>.5){run++;area++;}
+        else {if(run>best){best=run;from=x-run;}run=0;}
+      }
+      rows.push([best,from+best/2]);
+    }
+    if(area*2<w*h*.045)return null;
+    const top=rows.findIndex((r,i)=>r[0]>w*.05&&rows[i+1]?.[0]>w*.05&&rows[i+3]?.[0]>w*.05);
+    if(top<0||top*2>h*.72)return null;
+    // The head widens to the ears, then narrows to the neck. Hair can hide the
+    // neck, so stop at the height a head of that width would have.
+    let wide=0,end=top;
+    for(let i=top;i<rows.length;i++){
+      const r=rows[i];
+      if(r[0]>wide*1.28&&wide&&(i-top)*2>wide*.8)break;
+      if(r[0]<wide*.8&&(i-top)*2>wide*.7)break;
+      if((i-top)*2>Math.max(wide,w*.05)*1.45)break;
+      wide=Math.max(wide,r[0]);end=i;
+    }
+    const cm=wide/w/17.5;if(wide<w*.07||wide>w*.86)return null;
+    let x=0,n=0;for(let i=top;i<=end;i++){x+=rows[i][1]*rows[i][0];n+=rows[i][0];}
+    x=x/n/w;const eye=(top*2)/h+12*cm*w/h;
+    return {x,y:eye+22*cm*w/h,width:36*cm,nose:{x,y:eye+3.5*cm*w/h,visibility:0},eyes:null,estimated:true,raised:0,seated:null};
   }
   // Reserve a soft body shape for a guest the networks can only see as a face.
   function reserve(cover,w,h,p) {
@@ -163,7 +193,11 @@ async function init() {
       });
       let extra=[];
       try { extra=findFaces(faces,data,people); } catch { faces=null; }
-      if(!people.length && !extra.length){channel.postMessage({empty:true});return;}
+      if(!people.length && !extra.length){
+        const shape=cover&&silhouette(cover,w,h);
+        if(shape){pack(data,cover,{people:[shape],rely:true});return;}
+        channel.postMessage({empty:true});return;
+      }
       const faceOnly=!people.length;
       // Match face candidates back to shoulders before filling gaps. Reject
       // tiny figures in the display and duplicate hits at window seams.
@@ -207,7 +241,7 @@ async function init() {
           if(seenBy(map,w,h,p.nose.x*w,p.nose.y*h,p.width*w*.12)<.8||(p.estimated&&seenBy(map,w,h,p.x*w,p.y*h,p.width*w*.3)<.6))reserve(map,w,h,p);
       }
       pack(data,map,{people,rely});
-    } catch { channel.postMessage({failed:true}); }
+    } catch(error) { channel.postMessage({failed:true,why:String(error?.message||error).slice(0,160)}); }
   };
   channel.postMessage({ready:true});
 }

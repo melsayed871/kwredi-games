@@ -254,7 +254,7 @@ function makeFaceTracker(){
     const frame=document.createElement('iframe');
     frame.hidden=true;frame.setAttribute('aria-hidden','true');
     const own={local:true,postMessage(data){frame.contentWindow.tracker.onmessage({data});},terminate(){frame.remove();}};
-    frame.src='santa/tracker.html?faces&v=38';
+    frame.src='santa/tracker.html?faces&v=39';
     frame.onload=()=>{
       const target=frame.contentWindow?.tracker;
       if(!target){own.onerror();return;}
@@ -265,7 +265,7 @@ function makeFaceTracker(){
   }
   function start(onPage=false){
     let own;
-    try{own=job=onPage?local():new Worker('santa/faces.js?v=38');}catch{if(onPage)failed=true;else start(true);return;}
+    try{own=job=onPage?local():new Worker('santa/faces.js?v=39');}catch{if(onPage)failed=true;else start(true);return;}
     const fail=()=>{
       if(own!==job)return;
       own.terminate();job=null;ready=false;pending.clear();

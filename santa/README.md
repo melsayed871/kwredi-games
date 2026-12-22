@@ -12,8 +12,10 @@ From version 1.0 this library reports usage metrics to Google by default, and it
 
 - pose.js runs two networks. The outline model (selfie.tflite, Google MediaPipe Selfie Segmentation, Apache 2.0, with the task metadata block added) refreshes the cut-out many times a second. The body model runs a few times a second for shoulders, feet, gestures and small people in groups.
 - matte.js follows the people and the room between those answers and redraws the edge on the live picture with a small WebGL pass. It also replaces the wall colour in edge pixels. scripts/test_matte.cjs checks the motion estimate with Node alone.
-- effect.js frames Santa from the guest's own face when feet are out of the picture. He moves with the room, then eases back to the guest, steps out of the frame to change side, takes the light level, colour cast and direction from the picture, and is dimmed softly along the guest's outline. Close up he alternates between a wave and a hand on the far shoulder.
-- Santa is drawn at the zoom he is shown at. A slow phone first gets fewer strands and pixels, then the baked frames. close.webp is the baked head and chest for selfies.
+- effect.js frames Santa from the guest's own face when feet are out of the picture. He moves with the room, then eases back to the guest, steps out of the frame to change side, takes the light level, colour cast and direction from the picture, and is dimmed softly along the guest's outline.
+- In every mode except Beside he stands behind the guest with a hand on each shoulder he can reach. `findShoulders` reads the top edge of both shoulders from the cut-out, so it works with thick coats, with a shoulder partly out of the picture and without body joints. The arms solve to those points and the gloves are drawn again over the guest, clipped to their outline.
+- If the body and face models see nobody, the worker reads head and shoulders from the outline alone. A tracker that stops answering, or sees nobody for a while, is replaced once by the other route (worker or hidden page). Open the camera with ?ar in the address to see what is running.
+- Santa is drawn at the zoom he is shown at. A slow phone first gets fewer strands and pixels, then the baked frames. close.webp is the baked head and chest for selfies and embrace.webp the baked hug, with the gloves again on their own in the lower half.
 
 ## Lenses
 

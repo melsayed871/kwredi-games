@@ -1,10 +1,10 @@
 <!doctype html><meta charset="utf-8">
 <title>Local camera tracker</title>
 <script>window.exports={};window.tracker={postMessage(data){if(data.failed)this.failed=true;window.receive?.(data)}};</script>
-<script src="local.js?v=38"></script>
-<script src="vision.js?v=38"></script>
+<script src="local.js?v=39"></script>
+<script src="vision.js?v=39"></script>
 <script>
 const job=document.createElement('script');
-job.async=false;job.src=location.search.includes('faces')?'faces.js?v=38':'pose.js?v=38';
+job.async=false;job.src=location.search.includes('faces')?'faces.js?v=39':'pose.js?v=39';
 document.head.append(job);
 </script>
