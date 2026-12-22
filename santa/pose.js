@@ -2,16 +2,18 @@
 'use strict';
 (()=>{
 const inWorker=typeof importScripts==='function';
-if(inWorker){self.exports={};importScripts('local.js?v=37','vision.js?v=37');}
+if(inWorker){self.exports={};importScripts('local.js?v=38','vision.js?v=38');}
 const channel=inWorker?self:self.tracker;
 if(!channel)return;
 // See faces.js: without this, Chrome on iPhone cannot run the worker.
 const canvasOption=()=>({canvas:inWorker?new OffscreenCanvas(1,1):document.createElement('canvas')});
-const {PoseLandmarker,FaceDetector,FilesetResolver}=self.exports;
+const {PoseLandmarker,FaceDetector,ImageSegmenter,FilesetResolver}=self.exports;
 delete self.exports;
 const wasm='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/wasm';
 const models='https://storage.googleapis.com/mediapipe-models/';
 const maxGuests=6;
+const clamp=(a,b,c)=>Math.max(b,Math.min(c,a)),smooth=(a,b,v)=>{v=clamp((v-a)/(b-a),0,1);return v*v*(3-2*v);};
+const home=inWorker?self.location.href:document.currentScript.src;
 
 // A second face can be visible even when overlapping shoulders produce one
 // pose. Check overlapping windows along the eye line so small faces survive
@@ -81,21 +83,62 @@ function seated(body,world) {
 }
 async function init() {
   const files=await FilesetResolver.forVisionTasks(wasm);
-  let faces;
+  let faces,outline;
   const detector=await PoseLandmarker.createFromOptions(files,{...canvasOption(),
     baseOptions:{modelAssetPath:models+'pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',delegate:'CPU'},
     runningMode:'VIDEO',numPoses:maxGuests,outputSegmentationMasks:true,minPoseDetectionConfidence:.34
   });
   // One at a time: two tasks starting together share a loader and one fails.
-  const extraModel=FaceDetector.createFromOptions(files,{...canvasOption(),
+  // The outline model traces hair, ears and clothes far more tightly than the
+  // body model and takes a fraction of the time. Both extras are optional.
+  const extras=ImageSegmenter.createFromOptions(files,{...canvasOption(),
+      baseOptions:{modelAssetPath:new URL('selfie.tflite?v=38',home).href,delegate:'CPU'},
+      outputConfidenceMasks:true,outputCategoryMask:false
+    }).then(model=>{outline=model;}).catch(()=>{})
+    .then(()=>FaceDetector.createFromOptions(files,{...canvasOption(),
       baseOptions:{modelAssetPath:models+'face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite',delegate:'CPU'},
       minDetectionConfidence:.55
-    }).then(model=>{faces=model;}).catch(()=>{ /* Optional model is offline. */ });
-  // Do not stall a camera session on the optional face model.
-  await Promise.race([extraModel,new Promise(resolve=>setTimeout(resolve,350))]);
-  channel.onmessage=({data})=>{
+    })).then(model=>{faces=model;}).catch(()=>{ /* Optional model is offline. */ });
+  // Do not stall a camera session on the optional models.
+  await Promise.race([extras,new Promise(resolve=>setTimeout(resolve,500))]);
+  // Coverage of everyone in the frame, 0 to 1 per pixel.
+  function trace(frame) {
+    if(!outline)return null;
     try {
-      const people=[], w=data.width, h=data.height;
+      let map=null;
+      outline.segment(frame,result=>{const m=result.confidenceMasks;if(m?.length)map=m[m.length-1].getAsFloat32Array().slice();});
+      return map?.length===frame.width*frame.height?map:null;
+    } catch { outline=null;return null; }
+  }
+  // Answer in the pixels of the frame itself: its colours with the coverage
+  // stored as alpha. The camera needs both to redraw the edge.
+  function pack(frame,cover,head) {
+    const d=frame.data;
+    for(let i=0;i<cover.length;i++)d[4*i+3]=255*cover[i];
+    channel.postMessage({...head,mask:frame},[d.buffer]);
+  }
+  // Reserve a soft body shape for a guest the networks can only see as a face.
+  function reserve(cover,w,h,p) {
+    const r=p.width*w,x=p.x*w,y=p.y*h,shapes=[[p.nose.x*w,p.nose.y*h,r*.27,r*.35]];
+    if(p.estimated)shapes.push([x,y+r*.19,r*.6,r*.47],[x,y+r*1.06,r*.61,r*1.32]);
+    for(const [cx,cy,rx,ry] of shapes)
+      for(let j=Math.max(0,Math.floor(cy-ry));j<Math.min(h,cy+ry);j++)for(let i=Math.max(0,Math.floor(cx-rx));i<Math.min(w,cx+rx);i++){
+        const v=1-smooth(.72,1,((i-cx)/rx)**2+((j-cy)/ry)**2),k=j*w+i;if(v>cover[k])cover[k]=v;
+      }
+  }
+  const seenBy=(cover,w,h,x,y,r)=>{
+    let n=0,sum=0;
+    for(let j=-2;j<=2;j++)for(let i=-2;i<=2;i++){
+      const u=Math.round(x+i*r/2),v=Math.round(y+j*r/2);
+      if(u<0||v<0||u>=w||v>=h)continue;n++;sum+=cover[v*w+u];
+    }
+    return n?sum/n:1;
+  };
+  channel.onmessage=({data:{frame:data,quick}})=>{
+    try {
+      const people=[], w=data.width, h=data.height, cover=trace(data);
+      // Between body checks only the outline is refreshed.
+      if(quick && cover){pack(data,cover,{quick:true});return;}
       const union=new Float32Array(w*h);
       detector.detectForVideo(data,performance.now(),result=>{
         result.landmarks.forEach((body,i)=>{
@@ -150,18 +193,20 @@ async function init() {
         people.push({x:face.x,y:face.y+face.width*w/h*1.06,width,nose:face,eyes:face.eyes,estimated:true});
       }
       if(!people.length){channel.postMessage({empty:true});return;}
-      const alpha=new Uint8ClampedArray(union.length*4);
-      for(let i=0;i<union.length;i++){
-        let p=union[i];
-        // Feather uncertain boundaries without copying a hard two-pixel halo.
-        if(i>=w && i<union.length-w && i%w && i%w<w-1){
-          const near=(union[i-1]+union[i+1]+union[i-w]+union[i+w])*.25;
-          p=.68*p+.32*near;
-        }
-        const coverage=Math.max(0,Math.min(1,(p-.12)/.54));
-        alpha[4*i+3]=255*coverage*coverage*(3-2*coverage);
+      // Small people in a big group can be lost by the outline model, so the
+      // body masks fill in wherever the two disagree about a whole person.
+      let rely=!!cover;
+      if(cover)for(const p of people){
+        if(!p.estimated&&seenBy(cover,w,h,p.x*w,(p.y+.25*p.width*w/h)*h,p.width*w*.5)<.72)rely=false;
+        if(seenBy(cover,w,h,p.nose.x*w,p.nose.y*h,p.width*w*.12)<.62)rely=false;
       }
-      channel.postMessage({people,mask:new ImageData(alpha,w,h)},[alpha.buffer]);
+      const map=cover||union;
+      if(!rely){
+        for(let i=0;i<map.length;i++){const p=smooth(cover?.42:.2,cover?.86:.78,union[i]);map[i]=cover?Math.max(cover[i],p):p;}
+        for(const p of people)if(p.estimated||p.nose.visibility>.45)
+          if(seenBy(map,w,h,p.nose.x*w,p.nose.y*h,p.width*w*.12)<.8||(p.estimated&&seenBy(map,w,h,p.x*w,p.y*h,p.width*w*.3)<.6))reserve(map,w,h,p);
+      }
+      pack(data,map,{people,rely});
     } catch { channel.postMessage({failed:true}); }
   };
   channel.postMessage({ready:true});

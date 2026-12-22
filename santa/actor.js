@@ -1,12 +1,12 @@
 // Papa Noël. Centimetres, Y up, +Z facing camera, rigid joints. Cross sections
 // specify the scanline, left/right UV boundaries, depth radius and Z offset.
-import * as T from './engine.js?v=37';
+import * as T from './engine.js?v=38';
 const pi=Math.PI, sin=Math.sin, cos=Math.cos;
 const clamp=n=>Math.max(0,Math.min(1,n));
 export async function createNoel(resolution=640) {
   const art=new Image();
   art.src=new URL('noel.png',import.meta.url);
-  await art.decode();
+  const [glove]=await Promise.all([fetch(new URL('hand.bin?v=38',import.meta.url)).then(r=>{if(!r.ok)throw Error('hand');return r.arrayBuffer();}),art.decode()]);
   const atlas=new T.CanvasTexture(art);
   atlas.anisotropy=4;
   atlas.colorSpace=T.SRGBColorSpace;
@@ -14,48 +14,155 @@ export async function createNoel(resolution=640) {
   camera.position.z=400;
   const renderer=new T.WebGLRenderer({alpha:true,antialias:true,preserveDrawingBuffer:true,powerPreference:'low-power'});
   renderer.setSize(resolution,resolution,false);
-  scene.add(new T.HemisphereLight(0xfffaff,0xe0c6c9,2.06));
-  function light(color,power,x,y,z) {
-    const l=new T.DirectionalLight(color,power); l.position.set(x,y,z); scene.add(l);
+  const lamps=[],base=new T.Color();
+  function light(l,x,y,z) {
+    if(l.position)l.position.set(x||0,y||1,z||0);
+    lamps.push({l,color:l.color.clone(),ground:l.groundColor?.clone(),power:l.intensity,x:x||0});scene.add(l);
   }
-  light(0xffecd8,1.27,-4,6,5);light(0xe1efff,.66,5,2,2);light(0xffedd6,2.6,1,3,-4);
+  light(new T.HemisphereLight(0xfffaff,0xe0c6c9,2.06));
+  light(new T.DirectionalLight(0xffecd8,1.27),-4,6,5);light(new T.DirectionalLight(0xe1efff,.66),5,2,2);light(new T.DirectionalLight(0xffedd6,2.6),1,3,-4);
+  // Match the room: `level` is brightness, `tint` its colour cast and `side`
+  // where the light comes from (-1 left, 1 right), as measured on the guest.
+  let lit='';
+  function mood({level=1,tint=[1,1,1],side=0}={}) {
+    const key=[level,...tint,side].map(v=>v.toFixed(2)).join();
+    if(key===lit)return;lit=key;
+    base.setRGB(...tint);
+    for(const m of lamps){
+      m.l.color.copy(m.color).multiply(base);if(m.ground)m.l.groundColor.copy(m.ground).multiply(base);
+      m.l.intensity=m.power*level;
+    }
+    // A strong side light moves the key lamp round and lets the far side fall off.
+    const s=clamp(Math.abs(side)*1.6),d=Math.sign(side)||-1;
+    lamps[1].l.position.x=-4*(1-s)+7*d*s;lamps[1].l.intensity*=1+.75*s;
+    lamps[2].l.position.x=5*(1-s)-5*d*s;lamps[2].l.intensity*=1-.55*s;
+    lamps[0].l.intensity*=1-.16*s;
+  }
   const cloth=new T.MeshPhysicalMaterial({specularIntensity:0.3,map:atlas,roughness:.93,alphaTest:.38,side:T.DoubleSide,vertexColors:true});
   const boot=cloth.clone();boot.roughness=.48;
+  // The face is one photograph. Blinks, glances and laughter bend how it is
+  // read, so every wrinkle and hair moves with them.
+  const layers=16;let full=layers,holding=false;
+  const life={blink:{value:0},gaze:{value:new T.Vector2()},laugh:{value:0},wind:{value:new T.Vector2()},span:{value:1/layers}};
+  const read=`
+vec2 px=vMapUv*${art.width.toFixed(1)};px.y=${art.height.toFixed(1)}-px.y;vec2 gx=dFdx(vMapUv),gy=dFdy(vMapUv);float lash=0.;
+{
+  // Jaw: only the dark of the mouth stretches. Lip, chin and beard ride down.
+  float wide=exp(-pow((px.x-341.)/104.,2.)),drop=laugh*wide*smoothstep(321.,331.,px.y)*(1.-smoothstep(395.,560.,px.y));
+  px.y-=drop;
+  // Cheeks push up under the glasses.
+  px.y+=laugh*.22*(exp(-pow((px.x-262.)/30.,2.))+exp(-pow((px.x-426.)/30.,2.)))*exp(-pow((px.y-266.)/26.,2.));
+  for(int i=0;i<2;i++){
+    vec2 e=i==0?vec2(293.5,202.):vec2(387.5,200.);float u=(px.x-e.x)/(i==0?25.:26.);
+    if(abs(u)<1.){
+      float top=e.y+u*u*11.,low=e.y+13.2-(i==0?1.:.4)*u*1.2,lid=mix(top,low,blink);
+      if(px.y>top&&px.y<low+1.)px.x-=gaze.x*(1.-u*u);
+      if(px.y>top-1.&&px.y<lid){lash=smoothstep(lid-2.6,lid-.4,px.y)*blink;px.y=top-1.-(lid-px.y)*.95;}
+      else if(px.y<=top-1.&&px.y>top-14.)px.y-=blink*3.*(1.-(top-1.-px.y)/13.)*(1.-u*u);
+    }
+  }
+}
+vec4 sampledDiffuseColor=textureGrad(map,vec2(px.x,${art.height.toFixed(1)}-px.y)/${art.width.toFixed(1)},gx,gy);
+sampledDiffuseColor.rgb*=1.-.62*lash;
+diffuseColor*=sampledDiffuseColor;
+`;
+  const skin=cloth.clone();
+  skin.onBeforeCompile=shader=>{
+    Object.assign(shader.uniforms,life);
+    shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nuniform float blink,laugh;uniform vec2 gaze;')
+      .replace('#include <map_fragment>',read);
+  };
+  // Fur, hair and beard: thin layers of strands grown out of every white part
+  // of the costume, so edges end in hair instead of a cut line.
+  function strands(length,droop,density) {
+    const fur=cloth.clone();fur.alphaTest=.45;fur.alphaToCoverage=true;fur.side=0;fur.roughness=1;fur.specularIntensity=.08;
+    fur.onBeforeCompile=shader=>{
+      Object.assign(shader.uniforms,life);
+      shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nattribute float layer;varying float depth_;uniform vec2 wind;uniform float span;')
+        .replace('#include <begin_vertex>',`vec3 transformed=position;float up_=layer*span;depth_=up_;
+transformed+=normalize(normal)*${length.toFixed(2)}*up_;transformed.y-=${droop.toFixed(2)}*up_*up_;transformed.xy+=wind*up_*up_*${(length*.5).toFixed(2)};`);
+      shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
+varying float depth_;
+float grain(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x*37.);}`)
+        .replace('#include <map_fragment>',`
+vec4 sampledDiffuseColor=texture2D(map,vMapUv);
+vec2 px=vMapUv*${art.width.toFixed(1)};px.y=${art.height.toFixed(1)}-px.y;
+vec3 c=sampledDiffuseColor.rgb;float hi=max(c.r,max(c.g,c.b)),lo=min(c.r,min(c.g,c.b));
+// White, and not skin, teeth or eyes.
+float white=smoothstep(.05,.16,hi)*(1.-smoothstep(.46,.66,(hi-lo)/max(hi,.02)));
+vec2 f=(px-vec2(341.,262.))/vec2(118.,104.);if(px.x<620.&&px.y<600.&&dot(f,f)<1.)white=0.;
+vec2 cell=px*vec2(${density.toFixed(2)},${(density*.55).toFixed(2)}),id=floor(cell),in_=fract(cell)-.5;
+in_+=(vec2(grain(id+3.),grain(id+19.))-.5)*vec2(.62,.5);
+float tall=.25+.75*grain(id+7.),thin=1.-depth_/max(.25,tall);
+// The photograph already shows the hair facing the camera. Layers matter where
+// the surface turns away, which is what the eye reads as a fluffy outline.
+float turn=1.-smoothstep(.18,.62,abs(normalize(vNormal).z));
+float a=white*turn*smoothstep(0.,.3,thin)*(1.-smoothstep(.34,.60,length(in_)*(1.+depth_*.55)));
+if(white<.3||a<.02)discard;
+sampledDiffuseColor=vec4(c*(.62+.20*depth_+.16*(tall-.5)),a);
+diffuseColor*=sampledDiffuseColor;`)
+        // Light strands like the fur they grow from, not like a thin shell.
+        .replace('#include <normal_fragment_maps>','normal=normalize(mix(normal,vec3(0.,.12,1.),.72));');
+    };
+    fur.customProgramCacheKey=()=>['fur',length,droop,density].join();
+    return fur;
+  }
+  const coatFur=strands(1.35,.35,.62),beardHair=strands(1.4,1.1,.50),puff=strands(1.7,.3,.62);
   const velvetCoat=cloth.clone();
   velvetCoat.bumpMap=atlas;velvetCoat.bumpScale=.22;velvetCoat.roughness=.84;
+  // The beard rests on the coat, so it leaves a soft shadow there.
+  velvetCoat.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+{vec2 q=vMapUv*${art.width.toFixed(1)};q.y=${art.height.toFixed(1)}-q.y;
+float w=118.*(1.-clamp((q.y-34.)/158.,0.,1.));diffuseColor.rgb*=1.-.55*smoothstep(w+20.,w-30.,abs(q.x-928.))*step(q.y,200.);}`);
+  };
   function joint(parent,name,x=0,y=0,z=0){
     const n=new T.Group(); n.name=name;n.position.set(x,y,z);parent.add(n);return n;
   }
   const root=joint(scene,'Root'),hips=joint(root,'Hips',0,94),body=joint(hips,'Back',0,40);
-  let triangles=0,calls=0;
-  function loft(parent,rows,cx,scale,offset,material=cloth,relief=null,back=.17) {
-    const xyz=[],uv=[],index=[],color=[],n=48;
+  let triangles=0,calls=0;const furs=[];
+  function loft(parent,rows,cx,scale,offset,material=cloth,relief=null,back=.17,hair=null,pitch=5,n=56) {
+    const xyz=[],uv=[],index=[],color=[],cols=n+2;
     // Curved cross-sections with a separate rear UV strip. Avoid repeating
     // facial features, front embroidery or the belt buckle on the back.
-    const rings=[];
+    // Follow the measured rows with a smooth curve that never overshoots.
+    const rings=[],slope=(i,k)=>{
+      if(!i||i>=rows.length-1)return 0;
+      const a=rows[i-1],b=rows[i],c=rows[i+1],p=((b[k]??0)-(a[k]??0))/(b[0]-a[0]),q=((c[k]??0)-(b[k]??0))/(c[0]-b[0]);
+      return p*q<=0?0:2*p*q/(p+q);
+    };
     rows.forEach((r,i)=>{
       if(i){
-        const a=rows[i-1], steps=Math.ceil((r[0]-a[0])/9);
-        for(let j=1;j<steps;j++) rings.push(r.map((v,k)=>a[k]+(v-a[k])*j/steps));
+        const a=rows[i-1],gap=r[0]-a[0],steps=Math.ceil(gap/pitch);
+        const of=(q,k)=>q[k]??(k===5?q[0]:0);
+        const curve=Array.from({length:r[5]?6:5},(_,k)=>[of(a,k),of(r,k),
+          i===1?((r[k]??0)-(a[k]??0))/gap*(k&&k<4?1.6:1):slope(i-1,k),i===rows.length-1?((r[k]??0)-(a[k]??0))/gap*(k&&k<4?1.6:1):slope(i,k)]);
+        for(let j=1;j<steps;j++){
+          const t=j/steps,h=t*t*(3-2*t);
+          rings.push(curve.map(([p,q,m,n],k)=>k?p+(q-p)*h+gap*(t*(1-t)*(1-t)*m-t*t*(1-t)*n):p+gap*t));
+        }
       }
       rings.push(r);
     });
     for(let i=0;i<rings.length;i++) {
       const [v,l,r,depth,center=0]=rings[i];
-      for(let j=0;j<=n;j++){
-        const theta=2*pi*j/n-pi/2,u=sin(theta),f=cos(theta);
+      // Front and back read different parts of the picture, so the two columns
+      // on the outline exist twice: once for each side.
+      for(let c=0;c<cols;c++){
+        const front=c<=n/2,j=front?c:c-1,theta=2*pi*j/n-pi/2,u=sin(theta),f=cos(theta);
         const src=l+(r-l)*(.5+.5*u);
         const x=(src-cx)*scale, y=offset-v*scale;
         let z=center+depth*f;
         if(relief && f>0)z+=relief(src,v)*f;
         xyz.push(x,y,z);
-        const q=f>=-.001?src:l+(r-l)*(back+.11*u);
-        uv.push(q/art.width,1-v/art.height);
+        // Strands take their colour a little inside the painted outline.
+        const q=front?(material?src:l+(r-l)*(.5+.44*u)):l+(r-l)*(back+Math.min(.11,back*.8)*u);
+        uv.push(q/art.width,1-(rings[i][5]||v)/art.height);
         const shade=.84+.16*Math.max(f,0);
         color.push(shade,shade,shade);
-        if(i && j){
-          const a=i*(n+1)+j;
-          index.push(a-n-2,a-1,a,a-n-2,a,a-n-1);
+        if(i && c && c!==n/2+1){
+          const a=i*cols+c;
+          index.push(a-cols-1,a-1,a,a-cols-1,a,a-cols);
         }
       }
     }
@@ -64,8 +171,101 @@ export async function createNoel(resolution=640) {
     geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
     geo.setAttribute('color',new T.Float32BufferAttribute(color,3));
     geo.setIndex(index);geo.computeVertexNormals();
+    // One smooth normal where the two halves meet.
+    const N=geo.getAttribute('normal');
+    for(let i=0;i<rings.length;i++)for(const [a,b] of [[0,cols-1],[n/2,n/2+1]]){
+      const p=i*cols+a,q=i*cols+b,v=[N.getX(p)+N.getX(q),N.getY(p)+N.getY(q),N.getZ(p)+N.getZ(q)],l=Math.hypot(...v)||1;
+      N.setXYZ(p,...v.map(x=>x/l));N.setXYZ(q,...v.map(x=>x/l));
+    }
+    if(material===null){
+      const fuzz=new T.InstancedBufferGeometry();fuzz.index=geo.index;
+      for(const k of ['position','normal','uv','color'])fuzz.setAttribute(k,geo.getAttribute(k));
+      fuzz.setAttribute('layer',new T.InstancedBufferAttribute(Float32Array.from({length:layers},(_,i)=>i+1),1));
+      fuzz.instanceCount=layers;
+      const mesh=new T.Mesh(fuzz,hair);mesh.frustumCulled=false;parent.add(mesh);furs.push(mesh);
+      triangles+=index.length/3*layers;calls++;return;
+    }
     parent.add(new T.Mesh(geo,material));
     triangles+=index.length/3;calls++;
+    if(hair)loft(parent,rows,cx,scale,offset,null,relief,back,hair,14,40);
+  }
+  // One gloved hand with sixteen bones, modelled in scripts/bake_hand.mjs. The
+  // left one is its mirror image. Fingers lie along -Y with the back to +Z.
+  const leather=new T.MeshPhysicalMaterial({color:0xf3eee7,roughness:.62,specularIntensity:.42,vertexColors:true});
+  const cut={value:9};
+  leather.onBeforeCompile=shader=>{
+    shader.uniforms.cut=cut;
+    // Fine grain of soft leather, in the hand's own space so it never swims.
+    shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 hide_;').replace('#include <begin_vertex>','#include <begin_vertex>\nhide_=position;');
+    shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
+varying vec3 hide_;uniform float cut;
+float speck(vec3 p){p=fract(p*.3183+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
+float hide(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+return mix(mix(mix(speck(i),speck(i+vec3(1,0,0)),f.x),mix(speck(i+vec3(0,1,0)),speck(i+vec3(1,1,0)),f.x),f.y),mix(mix(speck(i+vec3(0,0,1)),speck(i+vec3(1,0,1)),f.x),mix(speck(i+vec3(0,1,1)),speck(i+vec3(1,1,1)),f.x),f.y),f.z);}`)
+      .replace('#include <map_fragment>',`if(hide_.y>cut)discard;
+// The fur cuff shades the wrist.
+diffuseColor.rgb*=1.-.42*smoothstep(-3.6,-.9,hide_.y);
+diffuseColor.rgb*=.94+.05*hide(hide_*4.5)+.05*hide(hide_*1.1);
+// Three sewn ridges on the back of the glove.
+if(hide_.z>.2){
+  float t=clamp((-hide_.y-3.2)/5.0,0.,1.),on=smoothstep(3.2,3.9,-hide_.y)*(1.-smoothstep(7.7,8.3,-hide_.y));
+  for(int i=0;i<3;i++){
+    float x=(i==0?2.1:i==1?-.03:-2.09)*mix(.64,1.,t),d=hide_.x-x;
+    diffuseColor.rgb*=1.-on*(.30*exp(-pow((abs(d)-.13)/.055,2.))-.05*exp(-pow(d/.07,2.)));
+  }
+}`);
+  };
+  const skinned=(()=>{
+    const [n,m]=new Uint32Array(glove,0,2),joints=new Float32Array(glove,8,48);let at=200;
+    const take=(Kind,size)=>{const a=new Kind(glove,at,size);at+=Math.ceil(a.byteLength/4)*4;return a;};
+    const p=take(Int16Array,n*3),q=take(Int8Array,n*3),tone=take(Uint8Array,n),bone=take(Uint8Array,n*4),weight=take(Uint8Array,n*4),index=take(Uint16Array,m);
+    const geo=new T.BufferGeometry(),shade=new Float32Array(n*3);
+    // Folds pick up warm light from the leather around them.
+    for(let i=0;i<n;i++){const v=tone[i]/255;shade[3*i]=v**1.0;shade[3*i+1]=v**1.12;shade[3*i+2]=v**1.2;}
+    geo.setAttribute('position',new T.Float32BufferAttribute(Float32Array.from(p,v=>v/1000),3));
+    geo.setAttribute('normal',new T.Float32BufferAttribute(Float32Array.from(q,v=>v/127),3));
+    geo.setAttribute('color',new T.Float32BufferAttribute(shade,3));
+    geo.setAttribute('skinIndex',new T.BufferAttribute(bone,4));
+    geo.setAttribute('skinWeight',new T.BufferAttribute(weight,4,true));
+    geo.setIndex(new T.BufferAttribute(index,1));
+    return {geo,joints,count:m/3};
+  })();
+  const across=new T.Vector3(.615,.28,-.695).normalize();
+  // Finger bends in radians: [knuckle, middle, tip, spread] from index to
+  // little finger, then the thumb's three joints.
+  const grips={
+    rest:[.22,.34,.20,-.3, .30,.42,.25,-.1, .38,.48,.28,-.1, .46,.50,.30,-.4, .22,.18,.16],
+    open:[-.04,.10,.06,1, .0,.10,.06,1, .03,.12,.08,1, .06,.16,.10,1, -.22,-.04,.0],
+    hold:[.36,.52,.34,.3, .42,.56,.36,.2, .46,.58,.38,.1, .50,.56,.36,0, .30,.28,.26],
+    rest_on:[.58,.42,.26,.2, .62,.46,.28,.1, .66,.48,.30,0, .70,.46,.28,-.2, .12,.22,.16],
+    kiss:[.12,.22,.14,-.8, .14,.24,.15,-.3, .18,.28,.18,-.5, .24,.32,.2,-1, .32,.2,.12],
+    cup:[.10,.34,.24,.7, .10,.34,.24,.6, .14,.36,.24,.6, .2,.36,.24,.7, .05,.12,.1]
+  };
+  function makeHand(parent,s) {
+    const mirror=joint(parent,'Glove'),turn=joint(mirror,'Wrist',0,.6,0);
+    mirror.scale.set(-s*1.28,1.28,1.28);
+    const mesh=new T.SkinnedMesh(skinned.geo,leather),bones=[];
+    const J=i=>new T.Vector3(...skinned.joints.subarray(3*i,3*i+3));
+    for(let i=0;i<16;i++){
+      const b=new T.Bone(),up=!i?null:(i-1)%3?bones[i-1]:bones[0];
+      b.position.copy(J(i));if(up&&up!==bones[0])b.position.sub(J(i-1));
+      (up||mesh).add(b);bones.push(b);
+    }
+    mesh.updateMatrixWorld(true);mesh.bind(new T.Skeleton(bones));mesh.frustumCulled=false;turn.add(mesh);
+    triangles+=skinned.count;calls++;
+    // Each finger bends in its own direction: across the line of its bones.
+    const axes=[0,1,2,3].map(f=>{const d=J(3*f+2).sub(J(3*f+1)).normalize();return {bend:new T.Vector3(-d.y,d.x,0).normalize(),fan:Math.sign(d.x)*Math.min(.2,Math.abs(d.x))};});
+    const now=grips.rest.slice(),z=new T.Vector3(0,0,1),q=new T.Quaternion();
+    return {turn,mesh,wiggle:0,pose(name,rate,t=0){
+      const want=grips[name];
+      for(let i=0;i<now.length;i++)now[i]+=(want[i]-now[i])*rate;
+      for(let f=0;f<4;f++){
+        const wave=this.wiggle*sin(t*7.5-f*.75);
+        for(let i=0;i<3;i++)bones[1+3*f+i].quaternion.setFromAxisAngle(axes[f].bend,now[4*f+i]+wave*(i?.16:.10)+.02*sin(t*1.3+f));
+        bones[1+3*f].quaternion.premultiply(q.setFromAxisAngle(z,(now[4*f+3]-1)*axes[f].fan*.8));
+      }
+      for(let i=0;i<3;i++)bones[13+i].quaternion.setFromAxisAngle(across,now[16+i]+.02*sin(t*1.1));
+    }};
   }
   const head=joint(body,'Head',0,33,6);
   // Cheeks, bridge, tip of the nose, moustache, and the projecting beard.
@@ -81,10 +281,11 @@ export async function createNoel(resolution=640) {
     [240,168,517,15,.5],[277,167,519,15,1.4],[307,155,520,15,3],[341,170,515,14,5],
     [369,157,515,13,8],[402,162,502,12,12],[434,183,498,10,16],[460,191,485,8,20],
     [489,211,459,6.8,22],[521,250,423,5,24],[550,295,388,3.5,25],[585,341,345,.3,25]
-  ],341,.103,28,cloth,face,.135);
+  ],341,.103,28,skin,face,.09,beardHair);
   const hat=joint(head,'Cap',0,0,-2);
-  loft(hat,[[18,257,290,0,0],[42,204,279,5,0],[94,153,240,7,0],[153,117,198,6,0],[211,98,173,5,0],[258,94,147,3,0],[306,105,115,1,0]],341,.103,28);
-  loft(hat,[[289,89,102,1,.5],[304,60,126,4,.5],[337,44,142,5.6,.5],[370,56,134,4.4,.5],[389,82,103,1,.5]],341,.103,28);
+  loft(hat,[[18,257,290,0,0],[42,204,279,5,0],[94,153,240,7,0],[153,117,198,6,0],[211,98,173,5,0],[258,94,147,3,0],[306,105,115,1,0]],341,.103,28,cloth,null,.17,coatFur);
+  const tassel=joint(hat,'Pompom');
+  loft(tassel,[[289,89,102,1,.5],[304,60,126,4,.5],[337,44,142,5.6,.5],[370,56,134,4.4,.5],[389,82,103,1,.5]],341,.103,28,cloth,null,.17,puff);
   const coat=[
     [36,884,969,6,-1],[52,844,1011,13,-1],[75,796,1065,17,0],[99,781,1074,19,1],
     [162,784,1073,23,2],[209,786,1070,25,3],[242,789,1070,26,3],[254,791,1067,25,3],
@@ -92,7 +293,7 @@ export async function createNoel(resolution=640) {
     [475,732,1124,28,0],[493,712,1145,29,0],[530,701,1154,30,0],[550,711,1145,27,0],
     [566,739,1119,22,0],[580,776,1082,14,0],[587,910,942,1,0]
   ];
-  loft(body,coat,928,.172,26,velvetCoat,(u,v)=>1.4*Math.exp(-(((u-928)/52)**6+((v-288)/47)**6)));
+  loft(body,coat,928,.172,26,velvetCoat,(u,v)=>1.4*Math.exp(-(((u-928)/52)**6+((v-288)/47)**6)),.17,coatFur);
   const legs=[],arms=[];
   for(const s of [-1,1]) {
     const key=s>0?'Left':'Right';
@@ -113,8 +314,10 @@ export async function createNoel(resolution=640) {
     arms.push({side:s,upper,fore,hand});
     // Overlapping rounded ends keep elbows covered throughout the wave.
     loft(upper,[[647,304,317,1,0],[658,278,346,6,0],[686,253,377,9,0],[729,243,385,11,0],[829,245,373,10.4,0],[890,248,372,10,0],[919,252,365,9,0],[945,270,349,6,0],[957,301,318,1,0]],309,.153,110.5);
-    loft(fore,[[815,300,318,2,0],[833,260,361,8,0],[869,247,371,10,0],[923,248,366,10,0],[963,245,367,10,0],[983,233,383,11,0],[1009,227,390,12,0],[1050,229,385,12,0],[1065,254,365,8,0],[1075,296,319,1,0]],309,.145,127);
-    loft(hand,[[1051,290,327,2,0],[1069,266,355,4,0],[1111,253,364,4.4,0],[1163,242,376,4,0],[1181,244,375,3,0],[1206,267,348,2.6,1],[1225,270,344,1.8,2],[1238,302,313,.5,2]],309,.109,116);
+    // Cloth and fur are a little slimmer than painted, so the hand suits the arm.
+    const sleeve=joint(fore,key+'Sleeve');sleeve.scale.set(.86,1,.86);
+    loft(sleeve,[[815,300,318,2,0],[833,260,361,8,0],[869,247,371,10,0],[923,248,366,10,0],[963,245,367,10,0],[983,233,383,11,0],[1009,227,390,12,0],[1046,231,383,12,0,1040],[1058,252,366,10,0,1034],[1061,290,325,3,0,1028]],309,.145,127,cloth,null,.17,coatFur);
+    arms.at(-1).glove=makeHand(hand,s);
   }
   const present=joint(root,'Surprise');
   const wrapPaper=new T.MeshPhysicalMaterial({specularIntensity:0.3,color:0x007a64,roughness:.36});
@@ -143,22 +346,34 @@ export async function createNoel(resolution=640) {
   seat.scale.set(3.4,2.32,2.56);
   seat.rotation.y=-.17;
   calls+=5; triangles+=60;
-  // Raised hardware, catchlights and a separate gold frame over the face atlas.
+  // Raised buttons over the painted ones.
   const brass=new T.MeshStandardMaterial({color:0xf4bf68,metalness:.55,roughness:.24});
   function detail(parent,geo,x,y,z,angle=0) {
     const mesh=new T.Mesh(geo,brass);mesh.position.set(x,y,z);mesh.rotation.y=angle;
     parent.add(mesh);calls++;triangles+=geo.index.count/3;return mesh;
   }
-  for(const s of [-1,1]){
-    detail(head,new T.TorusGeometry(4.05,.145,7,38),s*4.83,4.35,16.7,s*.22);
-    detail(body,new T.BoxGeometry(.63,11,.73),s*6.36,-23.4,30);
-    detail(body,new T.BoxGeometry(13.2,.64,.73),0,-23.4+s*5.5,30);
-  }
-  detail(head,new T.BoxGeometry(2.1,.26,.24),0,4.77,17.86);
-  for(const [y,z] of [[6.8,22.7],[-4.45,26.6],[-15.5,29.3]])
-    detail(body,new T.SphereGeometry(1.46,16,12),0,y,z);
-  const tassel=hat.children[1];
-  function render(mode,t,yaw=0,contact=1) {
+  for(const [y,z] of [[6.65,22.7],[-4.1,26.6],[-15.2,29.3]])
+    detail(body,new T.SphereGeometry(1.5,18,12),.4,y,z);
+  // A heavy hat tip on a soft cap: a damped spring pulled by the head.
+  const swing={x:0,y:0,vx:0,vy:0,t:0,lean:0};
+  const blinkAt=t=>{
+    // One or two quick blinks in every slot of 3.4 seconds, never on a beat.
+    const slot=Math.floor(t/3.4),r=k=>{const v=Math.sin(slot*127.1+k*311.7)*43758.5;return v-Math.floor(v);};
+    const one=at=>{const d=t-slot*3.4-at;return d<0||d>.24?0:d<.08?d/.08:d<.12?1:1-(d-.12)/.12;};
+    const first=.3+r(1)*2.4;return Math.max(one(first),r(2)>.72?one(first+.3):0);
+  };
+  // options: view {x,y,s} is the square of the scene to draw, in centimetres.
+  // gaze [x,y] is where the guest's face is seen from Santa's, -1 to 1.
+  // near 0..1 is a shoulder-to-shoulder selfie, outer waves the free hand.
+  // reach [x,y] is a shoulder for the inner hand to rest on, in centimetres.
+  // laugh 0..1 joins in when the guest laughs. push tugs at the hat tip.
+  function render(mode,t,yaw=0,contact=1,{view,gaze=[0,0],near=0,outer=false,laugh=0,light,push=[0,0],reach:goal=null,clock:real=t}={}) {
+    mood(light);
+    const v=view||{x:0,y:100,s:220};
+    camera.left=v.x-v.s/2;camera.right=v.x+v.s/2;camera.top=v.y+v.s/2;camera.bottom=v.y-v.s/2;camera.updateProjectionMatrix();
+    // Fine strands only read when Santa is large in the picture.
+    const coats=Math.min(full,v.s>150?6:v.s>80?10:layers);life.span.value=1/coats;
+    for(const f of furs)f.geometry.instanceCount=coats;
     const sit=mode==='sit', peek=mode==='behind';
     seat.visible=sit;
     for(const knee of knees)knee.visible=sit;
@@ -189,11 +404,13 @@ export async function createNoel(resolution=640) {
     body.scale.set(1+.005*sin(t*2),1+.006*sin(t*2),1+.014*sin(t*2));
     tassel.position.x=.6*sin(t*2.1)+stride*1.2;
     tassel.position.y=.35*cos(t*2.1)+Math.abs(stride)*.75;
-    body.rotation.z=hug?-.078*squeeze:sin(t*1.5)*.014;
-    head.rotation.set(.02*sin(t*2.5),(hug?.19:-.08)*reach+.055*sin(t*1.6),-.14*reach+.03*cos(t*2));
+    // Side by side in a selfie he already leans in, so the hug adds less.
+    const tip=1-.8*near;
+    body.rotation.z=hug?-.078*squeeze*tip:sin(t*1.5)*.014;
+    head.rotation.set(.02*sin(t*2.5),(hug?.19:-.08)*reach*tip+.055*sin(t*1.6),-.14*reach*tip+.03*cos(t*2));
     // A planted step and alternating arms, a two-handed snow spell,
     // and a kiss blown from the glove to the camera.
-    hips.position.x=groove*4;
+    hips.position.x=groove*4;body.position.y=40;
     if(peek){
       body.rotation.z=lean;
       head.rotation.z=-lean*1.6;
@@ -219,6 +436,37 @@ export async function createNoel(resolution=640) {
       body.rotation.z=.08*windup-.08*throwUp;
     }
     hat.rotation.z=.034*sin(t*2.3);
+    // Ho ho ho: every ten seconds or so, or whenever the guest is laughing.
+    const social=!walking&&!peek&&mode!=='hit'&&mode!=='death'&&mode!=='dodge',beat=(real+4)%10.5;
+    const own=social?clamp(beat*5)*clamp((1.75-beat)*3):0,joy=Math.max(own,clamp(laugh)),ho=joy*Math.max(0,sin(real*19));
+    life.laugh.value=(mode==='hearts'?-3*kiss:0)+joy*3+ho*10+(gift||dance||magic?4:0);
+    body.position.y=40+ho*.55;body.rotation.x-=joy*.03;head.rotation.x-=joy*.07+ho*.025;head.rotation.z+=joy*.035*sin(real*5);
+    life.blink.value=Math.max(blinkAt(real),joy*.38,kiss*.95);
+    const calm=social&&!gift&&!dance&&!magic&&!love;
+    if(calm){
+      // Look at the guest, with a glance at the camera now and then.
+      const glance=clamp(((real*.21)%1-.62)*12)*clamp((1-(real*.21)%1)*12),k=1-glance;
+      life.gaze.value.x+=((gaze[0]*k*4.2+(1-k)*-yaw*2)-life.gaze.value.x)*.35;
+      head.rotation.y+=gaze[0]*k*.26;head.rotation.x+=gaze[1]*k*.16;
+      if(near){
+        // Cheek to cheek: lean towards the guest and sway a little.
+        const sway=sin(real*.8)*.5+sin(real*1.7)*.2;
+        body.rotation.z-=near*(.045+.02*sway);head.rotation.z-=near*(.085+.035*sway);head.position.y=33+near*.6*sin(real*1.3);
+      } else head.position.y=33;
+    } else {life.gaze.value.x*=.8;head.position.y=33;}
+    {
+      const dt=clamp((real-swing.t)*10)/10;swing.t=real;
+      const leanNow=head.rotation.z+body.rotation.z;
+      const pull=(leanNow-swing.lean)*26+push[0]*60;swing.lean=leanNow;
+      for(let i=0;i<4;i++){
+        const h=dt/4;
+        swing.vx+=(-70*swing.x-6.5*swing.vx)*h-pull*.9/4;swing.vy+=(-90*swing.y-7*swing.vy)*h-(ho*.4+push[1]*40)/4;
+        swing.x+=swing.vx*h;swing.y+=swing.vy*h;
+      }
+      swing.x=Math.max(-5,Math.min(5,swing.x));swing.y=Math.max(-3,Math.min(3,swing.y));
+      tassel.position.x+=swing.x;tassel.position.y+=swing.y-Math.abs(swing.x)*.12;
+      life.wind.value.set(-swing.x*.10+.10*sin(real*1.9),-swing.y*.08);
+    }
     for (let i=0;i<2;i++){
       const {side:s,upper,fore,hand}=arms[i], {leg,knee,foot}=legs[i];
       const lift=s>0?wave:0, invite=hug&&s<0?0:reach, wrap=hug&&s>0;
@@ -226,6 +474,18 @@ export async function createNoel(resolution=640) {
       fore.rotation.set(-.38+.23*lift+.3*invite-(mode==='primary-attack'?recoil:0),0,
         s*(lift*((mode==='giant'?2.14:1.47)+.32*sin(t*7))+invite*(wrap?.54:.14)));
       hand.rotation.set(.04,0,s*(lift*.41*sin(t*7)-.16*invite));
+      if(greeting && outer) {
+        // Wave with the free hand, clear of the guest's head.
+        const up=s<0?wave:0,rest=1-up;
+        upper.rotation.set(-.18-.25*up,0,s*(.24+.16*up));
+        fore.rotation.set(-.38+.2*up,0,s*(up*(2.36+.24*sin(t*7))+.05*rest));
+        hand.rotation.set(.04,0,s*(up*.34*sin(t*7-.5)));
+        if(near){
+          upper.rotation.set(-.18-.78*up,0,s*(.24-.36*up));
+          fore.rotation.set(-.38+1.3*up,0,s*(up*(2.98+.16*sin(t*7))+.05*rest));
+          hand.rotation.set(.04,0,s*(up*(-.05+.3*sin(t*7-.5))));
+        }
+      }
       // Bend the forearm away from the lens and rest the wrist behind the
       // guest's back. The hand stays attached to the elbow at its bind length.
       if(wrap) {
@@ -270,15 +530,41 @@ export async function createNoel(resolution=640) {
         hand.rotation.z=s*.22*sin(t*10)*envelope;
       }
       if(love && s>0){
-        upper.rotation.set(-.6-kiss,0,.32+.67*envelope-.8*kiss);
-        fore.rotation.set(-.48-.8*kiss,-.65*kiss,.92*envelope+1.35*kiss);
-        hand.rotation.z=-.38*envelope;
+        // Glove to the lips, then an open palm sends the kiss on its way.
+        upper.rotation.set(-.18-.78*kiss,0,.26+.42*envelope-.12*kiss);
+        fore.rotation.set(-.38+1.15*kiss,0,.2+1.3*envelope+1.95*kiss);
+        hand.rotation.set(.04,0,-.1*envelope+.22*kiss);
       }
       foot.rotation.y=s*.18;
     }
+    // Hands: what the fingers do and which way the palm looks.
+    const ease=clamp((real-(render.was??real-1))*9);render.was=real;
+    for(const {side:s,glove} of arms){
+      const inner=s>0,busy=greeting&&(outer?!inner:inner)?wave:mode==='giant'&&inner?1:sit&&!inner?hello*hello:peek?1:0;
+      const name=busy>.35?'open':gift&&inner?(clock>.72?'open':'cup'):dance?'hold':magic?'open':love&&inner?(phase<.42?'kiss':phase<.86?'cup':'rest'):hug&&inner?'rest_on':sit&&inner?'rest_on':'rest';
+      // 0 shows the back of the hand, PI the palm. Hanging hands turn thumb-forward.
+      const face=busy>.02?-1.05+(pi+1.05-.12)*clamp(busy*1.6):gift&&inner?pi-.3:magic?-1.05+(pi+.95)*liftUp:love&&inner?-1.05+1.15*clamp(phase*5)+(pi-.55)*clamp((phase-.42)*7)*clamp((1-phase)*6):dance?-.5:hug&&inner?-1.05+1.05*squeeze:sit?-.35:-1.05;
+      glove.wiggle+=((busy>.6?1:magic?.8*liftUp:0)-glove.wiggle)*ease;
+      glove.turn.rotation.y+=(face-glove.turn.rotation.y)*Math.min(1,ease*1.6);
+      glove.pose(name,ease,real);
+    }
+    holding=false;
+    if(goal && hug){
+      // Bend the arm so the wrist lands exactly on the guest's shoulder.
+      const {upper,fore,hand}=arms[1];
+      root.updateMatrixWorld(true);
+      const p=body.worldToLocal(new T.Vector3(goal[0],goal[1],0)),dx=p.x-23.5,dy=p.y-6,far=Math.hypot(dx,dy),d=Math.max(12,Math.min(54.5,far));
+      if(dx>4 && far<64){
+        const a=Math.acos((900+d*d-676)/(60*d)),b=Math.acos((676+d*d-900)/(52*d)),line=Math.atan2(dx,-dy),k=squeeze;
+        upper.rotation.set(.02,0,.28+(line+a-.28)*k);
+        fore.rotation.set(-.30*(1-k),0,-(a+b)*k);
+        hand.rotation.set(-.10*k,0,(-(line-b)-.10)*k);
+        holding=far<57;
+      }
+    }
     if(present.visible){
       const flight=clamp((clock-.6)/.67);
-      const palm=arms[1].hand.localToWorld(new T.Vector3(0,-7,0));
+      const palm=arms[1].hand.localToWorld(new T.Vector3(0,-9,0));
       root.worldToLocal(palm);
       present.position.set(palm.x*(1-flight)+51*flight,palm.y+17+(182-palm.y-17)*flight+84*flight*(1-flight),palm.z+5);
       present.rotation.set(.08+flight*3,.46+flight*5,.09+flight*4);
@@ -289,8 +575,19 @@ export async function createNoel(resolution=640) {
   }
   function dispose() {
     scene.traverse(n=>n.geometry?.dispose());
-    brass.dispose();velvetCoat.dispose();velvet.dispose();cloth.dispose();boot.dispose();wrapPaper.dispose();foil.dispose();
+    brass.dispose();leather.dispose();velvetCoat.dispose();skin.dispose();coatFur.dispose();beardHair.dispose();puff.dispose();velvet.dispose();cloth.dispose();boot.dispose();wrapPaper.dispose();foil.dispose();
     atlas.dispose(); renderer.dispose(); renderer.forceContextLoss();
   }
-  return {render,dispose,triangles,calls,canvas:renderer.domElement};
+  // The left glove alone, in the pose just drawn, to lay over a shoulder.
+  const solo=[];
+  function gloveOnly() {
+    solo.length=0;
+    scene.traverse(n=>{if(n.isMesh&&n.visible&&n!==arms[1].glove.mesh){solo.push(n);n.visible=false;}});
+    // The part inside the fur cuff stays behind the cuff.
+    cut.value=-1.5;renderer.render(scene,camera);cut.value=9;for(const n of solo)n.visible=true;
+    return renderer.domElement;
+  }
+  return {render,dispose,triangles,calls,canvas:renderer.domElement,glove:gloveOnly,get holding(){return holding;},
+    // Ask for less work on a slow phone. False when nothing is left to save.
+    ease(){if(full===4)return false;full=full===layers?7:4;const n=full===7?640:512;renderer.setSize(n,n,false);return true;}};
 }

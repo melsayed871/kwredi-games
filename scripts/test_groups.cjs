@@ -13,7 +13,7 @@ async function test(engine) {
     await page.route('**/*',r=>{
       const u=new URL(r.request().url()), f=u.pathname.slice(1);
       if (u.origin===new URL(root).origin) {
-        if(!f)return r.fulfill({contentType:'text/html',body:'<script src="tracking.js"></script><script src="santa/track.js"></script><script src="santa/effect.js"></script>'});
+        if(!f)return r.fulfill({contentType:'text/html',body:'<script src="tracking.js"></script><script src="santa/track.js"></script><script src="santa/matte.js"></script><script src="santa/effect.js"></script>'});
         if(/^IMG_699[58]\.JPG$/.test(f))return r.fulfill({path:path.join(photos,f)});
         return r.fulfill({path:f});
       }

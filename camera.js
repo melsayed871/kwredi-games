@@ -687,11 +687,13 @@ const RediCamera = (() => {
       if (!trees.hint() && (trees.id || (!recording?.trees && (lock !== 'lost' || now - lostSince < 100)))) {
         const actor = trees.id ? (santa.detecting ? null : trees.draw(g,pos,now))
           : santa.mode==='off' ? pos : {...pos,x:.83,y:.72,size:.21};
+        const close=front || !!(!trees.id && santa.mode!=='off' && santa.guest?.near);
         santa.draw(g,now,actor?.tree,true);
         if (actor && actor!==pos) {
           // Reserve the opposite edge for KWREDi, clear of the whole group.
           const guest=santa.guest;
-          if(guest) {
+          if(guest && close) {actor.x=guest.dir>0?.15:.85;actor.y=.855;actor.size=.2;}
+          else if(guest) {
             const room=guest.dir>0?1-guest.hi:guest.lo;
             actor.x=guest.dir>0?1-room*.49:room*.49;
             if(guest.floor) actor.y=clamp(guest.floor-.008,.32,.96);
@@ -699,9 +701,9 @@ const RediCamera = (() => {
           }
           actor.x=clamp(actor.x,.095,.905);actor.y=Math.min(.966,actor.y);
         }
-        if(actor && showRedi && !front) drawCharacter(canvas,actor,now);
+        if(actor && showRedi && !close) drawCharacter(canvas,actor,now);
         santa.foreground(g);
-        if(actor && showRedi && front) drawCharacter(canvas,actor,now);
+        if(actor && showRedi && close) drawCharacter(canvas,actor,now);
       }
       // Ease button steps while filming. The same canvas supplies preview, JPEG and video.
       if (targetZoom !== view.zoom) {

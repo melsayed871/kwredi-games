@@ -1,12 +1,19 @@
 # Papa Noël camera effect
 
-The original model in actor.js is generated at load time with rigid joint groups and four shared materials. The original generated texture atlas noel.png supplies the face, clothes, sleeve and boots. It faces +Z in centimetres. Santa has one fixed costume. The camera uses Auto, Behind, Beside, Sit, Hug, Giant, Wave, Gift toss, Dance, Snow and Hearts. The other motions in the standalone inspector are joint tests. There is no combat or collider simulation in the camera.
+The original model in actor.js is generated at load time with rigid joint groups. Fur, hair and beard grow in thin layers from the white parts of the costume. Blinks, glances and laughter bend how the face is read from the atlas. The gloves are one skinned mesh with sixteen bones (hand.bin), modelled and bound by scripts/bake_hand.mjs. Finger poses are listed in `grips`. The original generated texture atlas noel.png supplies the face, clothes, sleeve and boots. It faces +Z in centimetres. Santa has one fixed costume. The camera uses Auto, Behind, Beside, Sit, Hug, Giant, Wave, Gift toss, Dance, Snow and Hearts. The other motions in the standalone inspector are joint tests. There is no combat or collider simulation in the camera.
 
 The renderer uses Three.js 0.188.0 (THREE-LICENSE.txt). To rebuild engine.js install that version and esbuild 0.28.2 in a scratch folder, copy scripts/santa_engine.mjs there and bundle with esbuild --bundle --minify --format=esm. Run scripts/bake_santa.cjs with Playwright, sharp and a local server on port 8241 to regenerate the transparent fallback frames. Slower devices play these frames instead of continuously rendering WebGL.
 
 vision.js is the unmodified vision_bundle.cjs from @mediapipe/tasks-vision 1.5.0 (Google, Apache 2.0, APACHE-LICENSE.txt). The matching WASM runtime loads from jsDelivr, and the Face Landmarker, Pose Landmarker Lite and BlazeFace Short Range models load from Google. When you change the version, change it in faces.js, pose.js and sw.js together.
 
 From version 1.0 this library reports usage metrics to Google by default, and its notice makes the publisher responsible for consent. local.js answers those reports inside the worker so none is sent. Keep it loaded before vision.js. privacy.html relies on it.
+
+## Standing behind people
+
+- pose.js runs two networks. The outline model (selfie.tflite, Google MediaPipe Selfie Segmentation, Apache 2.0, with the task metadata block added) refreshes the cut-out many times a second. The body model runs a few times a second for shoulders, feet, gestures and small people in groups.
+- matte.js follows the people and the room between those answers and redraws the edge on the live picture with a small WebGL pass. It also replaces the wall colour in edge pixels. scripts/test_matte.cjs checks the motion estimate with Node alone.
+- effect.js frames Santa from the guest's own face when feet are out of the picture. He moves with the room, then eases back to the guest, steps out of the frame to change side, takes the light level, colour cast and direction from the picture, and is dimmed softly along the guest's outline. Close up he alternates between a wave and a hand on the far shoulder.
+- Santa is drawn at the zoom he is shown at. A slow phone first gets fewer strands and pixels, then the baked frames. close.webp is the baked head and chest for selfies.
 
 ## Lenses
 

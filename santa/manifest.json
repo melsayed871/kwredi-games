@@ -4,7 +4,7 @@
   "kind": "character",
   "status": "runtime",
   "provenance": {
-    "pipeline": "Original parametric Three.js geometry and articulated joints with generated albedo atlas",
+    "pipeline": "Original parametric Three.js geometry, skinned gloves and articulated joints with generated albedo atlas",
     "source": "KWREDi AR tree camera",
     "referenceImage": "santa/noel.png"
   },
@@ -15,12 +15,12 @@
     "catalogPng": "santa/card.png"
   },
   "budget": {
-    "runtimeTriangles": 80000,
+    "runtimeTriangles": 360000,
     "runtimeBytes": 10000000,
-    "materials": 8,
+    "materials": 12,
     "textures": 8,
-    "skinnedMeshes": 0,
-    "bones": 90
+    "skinnedMeshes": 2,
+    "bones": 122
   },
   "rig": {
     "skeletonId": "noel-1",

@@ -20,7 +20,7 @@ const load=name=>fs.readFileSync('santa/'+name+'.js','utf8');
 // The posture rule is private to the worker, so read just that function.
 const pose=load('pose');
 vm.runInContext(pose.slice(pose.indexOf('function seated'),pose.indexOf('async function init')),env);
-vm.runInContext(load('track'),env);vm.runInContext(load('effect'),env);
+vm.runInContext(load('track'),env);vm.runInContext(load('matte'),env);vm.runInContext(load('effect'),env);
 const body=Array.from({length:33},()=>({visibility:1,y:.4}));
 for(const i of [23,24]){body[i].y=.6;body[i+2].y=.8;}
 assert.equal(env.seated(body),false);
