@@ -77,7 +77,7 @@ const CameraFX=(()=>{
     if(!artwork.has(kind)){
       const image=new Image();image.decoding='async';
       image.onerror=()=>setTimeout(()=>artwork.delete(kind),4000);
-      image.src='frames/'+kind+'.webp?v=43';artwork.set(kind,image);
+      image.src='frames/'+kind+'.webp?v=44';artwork.set(kind,image);
     }
     const image=artwork.get(kind);return image.complete&&image.naturalWidth?image:null;
   }

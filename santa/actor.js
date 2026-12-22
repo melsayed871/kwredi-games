@@ -1,14 +1,14 @@
 // Papa Noël. Centimetres, Y up, +Z facing camera, rigid joints. Cross sections
 // specify the scanline, left/right UV boundaries, depth radius and Z offset.
-import * as T from './engine.js?v=43';
+import * as T from './engine.js?v=44';
 const pi=Math.PI, sin=Math.sin, cos=Math.cos;
 const clamp=n=>Math.max(0,Math.min(1,n));
 export async function createNoel(resolution=640) {
   const art=new Image();
   art.src=new URL('noel.png',import.meta.url);
-  const [glove]=await Promise.all([fetch(new URL('hand.bin?v=43',import.meta.url)).then(r=>{if(!r.ok)throw Error('hand');return r.arrayBuffer();}),art.decode()]);
+  const [glove]=await Promise.all([fetch(new URL('hand.bin?v=44',import.meta.url)).then(r=>{if(!r.ok)throw Error('hand');return r.arrayBuffer();}),art.decode()]);
   const portrait=new Image();
-  portrait.src=new URL('tefa.webp?v=43',import.meta.url);
+  portrait.src=new URL('tefa.webp?v=44',import.meta.url);
   await portrait.decode();
   const likeness=new T.CanvasTexture(portrait);
   likeness.colorSpace=T.SRGBColorSpace;likeness.anisotropy=4;
@@ -47,7 +47,7 @@ export async function createNoel(resolution=640) {
   const boot=cloth.clone();boot.roughness=.48;
   // The face is one photograph. Blinks, glances and laughter bend how it is
   // read, so every wrinkle and hair moves with them.
-  const layers=10;let full=layers;const holding=[false,false];
+  const layers=10;let full=layers;const holding=[false,false],over=[false,false];
   const life={lids:{value:new T.Vector2()},gaze:{value:new T.Vector2()},mouth:{value:new T.Color(0,0,0)},brows:{value:new T.Vector3()},cheek:{value:new T.Vector2()},wind:{value:new T.Vector2()},span:{value:1/layers},coarse:{value:1}};
   // mouth: r shuts the lips, g drops the jaw in pixels, b purses them.
   // brows: left, right, and z opens the eyes. cheek: x lifts the smile, y the cheeks.
@@ -378,11 +378,14 @@ if(hide_.z>.2){
     const hand=joint(fore,key+'Hand',0,-26);
     arms.push({side:s,upper,fore,hand});
     // Overlapping rounded ends keep elbows covered throughout the wave.
-    loft(upper,[[647,304,317,1,0],[658,278,346,6,0],[686,253,377,9,0],[729,243,385,11,0],[829,245,373,10.4,0],[890,248,372,10,0],[919,252,365,9,0],[945,270,349,6,0],[957,301,318,1,0]],309,.153,110.5,velvetCoat);
+    loft(upper,[[645,310,311,.1,0],[647,304,317,1,0],[658,278,346,6,0],[686,253,377,9,0],[729,243,385,11,0],[829,245,373,10.4,0],[890,248,372,10,0],[919,252,365,9,0],[945,270,349,6,0],[957,301,318,1,0]],309,.153,110.5,velvetCoat);
     // Cloth and fur are a little slimmer than painted, so the hand suits the arm.
     const sleeve=joint(fore,key+'Sleeve');sleeve.scale.set(.86,1,.86);
-    loft(sleeve,[[815,300,318,2,0],[833,260,361,8,0],[869,247,371,10,0],[923,248,366,10,0],[963,245,367,10,0],[983,233,383,11,0],[1009,227,390,12,0],[1046,231,383,12,0,1040],[1058,252,366,10,0,1034],[1061,290,325,3,0,1028]],309,.145,127,velvetCoat,null,.17,coatFur);
-    arms.at(-1).glove=makeHand(hand,s);
+    // The cuff is its own part, so it can be laid over a guest with the glove.
+    const trimmed=joint(sleeve,key+'Cuff'),wristband=[235.5,379.5,10.8,0];
+    loft(sleeve,[[815,300,318,2,0],[833,260,361,8,0],[869,247,371,10,0],[923,248,366,10,0],[963,245,367,10,0],[979,...wristband]],309,.145,127,velvetCoat);
+    loft(trimmed,[[979,...wristband],[983,233,383,11,0],[1009,227,390,12,0],[1046,231,383,12,0,1040],[1058,252,366,10,0,1034],[1061,290,325,3,0,1028]],309,.145,127,velvetCoat,null,.17,coatFur);
+    arms.at(-1).glove=makeHand(hand,s);arms.at(-1).cuff=trimmed;
   }
   const present=joint(root,'Surprise');
   const wrapPaper=new T.MeshPhysicalMaterial({specularIntensity:0.3,color:0x007a64,roughness:.36});
@@ -684,19 +687,26 @@ if(hide_.z>.2){
       root.updateMatrixWorld(true);
       for(const {side:s,upper,fore,hand} of arms){
         const goal=touch[s>0?'inner':'outer'];if(!goal)continue;
-        const p=body.worldToLocal(new T.Vector3(goal[0],goal[1],0)),dx=s*p.x-23.5,dy=p.y-6,far=Math.hypot(dx,dy),d=Math.max(9,Math.min(54.6,far));
-        if(far>60)continue;
-        const k=contact,mix=(a,b)=>a+(b-a)*k,cap=v=>Math.acos(Math.max(-1,Math.min(1,v)));
-        const a=cap((900+d*d-676)/(60*d)),b=cap((676+d*d-900)/(52*d)),line=Math.atan2(dx,-dy);
-        upper.rotation.set(mix(-.18,.02),0,s*mix(.28,line+a));upper.position.z=dx<0?22*k:0;
-        fore.rotation.set(mix(-.38,0),0,-s*(a+b)*k);
+        // The elbow stays low and behind: at the guest's back for the arm round
+        // them, under the shoulder for the near one. The sleeve then runs
+        // straight from Santa to the hand instead of sticking up beside a face.
+        const p=body.worldToLocal(new T.Vector3(goal[0],goal[1],0)),cross=s*p.x<17,k=contact;
+        const to=aim.set(p.x-s*23.5,p.y-6,cross?33:3),far=to.length();if(far>61)continue;
+        const d=Math.max(12,Math.min(55.4,far));to.normalize();
+        const run=(900+d*d-676)/(2*d),rise=Math.sqrt(Math.max(0,900-run*run));
+        knee.set(...(cross?[s*.85,-1,.35]:mode==='behind'?[s*.08,.1,-1]:[0,-1,-.30]));knee.addScaledVector(to,-knee.dot(to)).normalize();
+        const elbow=knee.multiplyScalar(rise).addScaledVector(to,run),wrist=to.multiplyScalar(d).sub(elbow).normalize();
+        bent.setFromUnitVectors(down,elbow.normalize());
+        upper.quaternion.setFromEuler(tilt.set(-.18,0,s*.28,'XYZ')).slerp(bent,k);
+        bent.setFromUnitVectors(down,wrist.applyQuaternion(level.copy(bent).invert()));
+        fore.quaternion.setFromEuler(tilt.set(-.38,0,0,'XYZ')).slerp(bent,k);
         // The palm lies on top of the shoulder and points at the camera, tilted
         // with the slope, so only the fingers show, folded over the front.
         fore.updateWorldMatrix(true,false);
         fore.getWorldQuaternion(level).invert();
         lay.setFromEuler(tilt.set(-1.22,s*-.12,s*-.20,'ZYX'));
         hand.quaternion.slerpQuaternions(hand.quaternion.setFromEuler(tilt.set(.04,0,0,'XYZ')).clone(),level.multiply(lay),k);
-        holding[s>0?1:0]=far<57;
+        holding[s>0?1:0]=far<58;over[s>0?1:0]=cross||mode==='behind';
       }
     }
     // Hands: what the fingers do and which way the palm looks.
@@ -718,8 +728,7 @@ if(hide_.z>.2){
       present.rotation.set(.08+flight*3,.46+flight*5,.09+flight*4);
       present.scale.setScalar(clamp(clock*6)*clamp((1.27-clock)*10));
     }
-    arms[0].glove.mesh.visible=!holding[0];
-    renderer.render(scene,camera);arms[0].glove.mesh.visible=true;
+    renderer.render(scene,camera);
     return renderer.domElement;
   }
   function dispose() {
@@ -727,14 +736,14 @@ if(hide_.z>.2){
     brass.dispose();leather.dispose();velvetCoat.dispose();skin.dispose();coatFur.dispose();beardHair.dispose();puff.dispose();velvet.dispose();cloth.dispose();boot.dispose();wrapPaper.dispose();foil.dispose();
     likeness.dispose();cap.dispose();capHair.dispose();atlas.dispose(); renderer.dispose(); renderer.forceContextLoss();
   }
-  // Only the gloves that rest on a guest, to lay over their shoulders.
-  const solo=[],level=new T.Quaternion(),lay=new T.Quaternion(),tilt=root.rotation.clone();
+  // Only the gloves and cuffs that rest on a guest, to lay over their shoulders.
+  const solo=[],level=new T.Quaternion(),lay=new T.Quaternion(),bent=new T.Quaternion(),tilt=root.rotation.clone();
+  const aim=new T.Vector3(),knee=new T.Vector3(),down=new T.Vector3(0,-1,0);
   function gloveOnly() {
     solo.length=0;
-    const shown=arms.filter((a,i)=>holding[a.side>0?1:0]).map(a=>a.glove.mesh);
+    const shown=arms.filter(a=>holding[a.side>0?1:0]).flatMap(a=>over[a.side>0?1:0]?[a.glove.mesh,...a.cuff.children]:[a.glove.mesh]);
     scene.traverse(n=>{if(n.isMesh&&n.visible&&!shown.includes(n)){solo.push(n);n.visible=false;}});
-    // The part inside the fur cuff stays behind the cuff.
-    cut.value=2.2;renderer.render(scene,camera);cut.value=9;for(const n of solo)n.visible=true;
+    renderer.render(scene,camera);for(const n of solo)n.visible=true;
     return renderer.domElement;
   }
   return {render,dispose,triangles,calls,canvas:renderer.domElement,glove:gloveOnly,get holding(){return holding[0]||holding[1];},

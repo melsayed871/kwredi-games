@@ -265,7 +265,7 @@ function makeFaceTracker(){
   }
   function start(onPage=false){
     let own;
-    try{own=job=onPage?local():new Worker('santa/faces.js?v=43');}catch{if(onPage)failed=true;else start(true);return;}
+    try{own=job=onPage?local():new Worker('santa/faces.js?v=44');}catch{if(onPage)failed=true;else start(true);return;}
     const fail=()=>{
       if(own!==job)return;
       own.terminate();job=null;ready=false;pending.clear();

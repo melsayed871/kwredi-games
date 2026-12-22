@@ -1,8 +1,8 @@
 // Face lenses. Every piece is modelled in centimetres on the canonical face, then
 // posed with the tracked 3D head. An invisible head writes depth first, so brims,
 // crowns and glasses disappear behind the real person instead of floating on top.
-import * as T from './engine.js?v=43';
-import {VERTS,UVS,TRIS} from './facemesh.js?v=43';
+import * as T from './engine.js?v=44';
+import {VERTS,UVS,TRIS} from './facemesh.js?v=44';
 
 const pi=Math.PI,TAU=pi*2,HALF=Math.tan(31.5*pi/180);
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);

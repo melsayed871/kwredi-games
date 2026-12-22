@@ -78,6 +78,19 @@ function makeMatte() {
     const full={w,h,d};return [full,half(full)];
   }
   let detail=768,view,held,pending,people,room,answer,moved=still(),camera=still(),stamp=0;
+  // In a selfie the phone and the guest turn together while the room rushes
+  // past. Someone standing in the room moves with it. Try both, then trust the
+  // start from which more of the people is found again.
+  function follow(ref,weight,starts) {
+    let best=null;
+    for(const start of starts){
+      const q=register(ref,view,weight,start);
+      if(q.support&&q.left<26&&(!best||q.support>best.support*1.02))best=q;
+      if(best&&best.left<5&&best.support>.82*mass)break;
+    }
+    return best?best.p:null;
+  }
+  let mass=1,filled=0;
   // Everyone's weight and the room's weight on the small grid.
   function weigh(data) {
     const [{w,h}]=view,on=new Float32Array(w*h),off=new Float32Array(w*h),W=data.width,H=data.height,a=data.data;
@@ -91,6 +104,7 @@ function makeMatte() {
     for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(!off[y*w+x])
       for(let j=-3;j<=3;j++)for(let i=-3;i<=3;i++){const u=x+i,v=y+j;if(u>=0&&v>=0&&u<w&&v<h)safe[v*w+u]=0;}
     const pack=d=>{const f={w,h,d};return [f,half(f)];};
+    const area=on.reduce((n,v)=>n+v,0);mass=Math.max(1,area/4);filled=area/(w*h);
     people=pack(on);room=pack(safe);
   }
   // Call once for every camera frame before drawing.
@@ -102,7 +116,10 @@ function makeMatte() {
       // are still worth finding again from where they were.
       const pause=now-stamp>420,r=room&&!pause?register(before,view,room,still()):null;
       camera=r?.support?r.p:still();
-      if(held&&answer&&people){const q=register(held,view,people,join(camera,moved));moved=q.support&&q.left<26?q.p:join(camera,moved);}
+      if(held&&answer&&people){
+        const swept=join(camera,moved),near=filled>.24;
+        moved=follow(held,people,near?[moved,swept]:[swept,moved])||(near?moved:swept);
+      }
     }
     if(pending)pending.since=join(camera,pending.since);
     stamp=now;
@@ -114,7 +131,8 @@ function makeMatte() {
   function received(data) {
     answer=data;fresh=true;
     if(pending&&view){held=pending.view;weigh(data);
-      moved=register(held,view,people,pending.since).p;pending=null;}
+      const near=filled>.24,swept=pending.since;
+      moved=follow(held,people,near?[still(),swept]:[swept,still()])||(near?still():swept);pending=null;}
     else {held=view;if(view)weigh(data);moved=still();}
   }
   // ---- The edge ---------------------------------------------------------------
@@ -145,7 +163,7 @@ void main(){
   float a=mix(soft,sharp,trust);
   // Deep inside or far outside, keep the network's answer.
   a=mix(a,near,smoothstep(.93,.995,soft)+1.-smoothstep(.004,.05,soft));
-  a=smoothstep(.24,.66,a);
+  a=smoothstep(.34,.70,a);
   if(!side)color=vec4(0.,0.,0.,a);
   else {float k=smoothstep(0.,.08,a)*(1.-smoothstep(.88,1.,a))*clamp(own*3.,0.,1.);color=vec4(body/own*k,k);}
 }`;

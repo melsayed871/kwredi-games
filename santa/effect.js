@@ -15,7 +15,7 @@ function makeNoelEffect(art) {
   const sheets=new Map();
   function frames(name){
     if(!sheets.has(name)){
-      const img=new Image(); img.src='santa/'+name+'.webp?v=43';sheets.set(name,img);
+      const img=new Image(); img.src='santa/'+name+'.webp?v=44';sheets.set(name,img);
     }
     return sheets.get(name);
   }
@@ -52,17 +52,18 @@ function makeNoelEffect(art) {
     const seated=guests.filter(p=>p.seated).length;
     const top=Math.min(...guests.map(p=>p.nose.y-.42*p.width*w/h));
     const space=Math.max(person.lo,1-person.hi);
-    // In a selfie, beside needs room for most of Santa's face next to yours.
+    // In a selfie he hugs from the side when his whole face fits next to yours,
+    // else he looks over your head. Being there already is reason to stay.
     const {head}=person,open=person.dir===1?head.x-8.6*head.cm:1-head.x-8.6*head.cm;
-    const room=person.near?open>(automatic==='beside'?6:8)*head.cm:space>.17 && space>person.width*1.19;
-    let next=room?'beside':'hug';
+    const room=person.near?open>(automatic==='behind'?13.5:9)*head.cm:space>.17 && space>person.width*1.19;
+    let next=person.near?'hug':room?'beside':'hug';
     if(seated && guests.length===1 && room) next='sit';
     else if(person.near && !room) next=head.y*h/w>21*head.cm?'behind':'hug';
     else if(top>.21 && (guests.length>1 || seated || !room)) next='behind';
     else if(guests.length===1 && person.floor && room) next='hug';
     if(!seen || now-seen>750)automatic=next;
     if(next!==pending){pending=next;changeAt=now;}
-    if(now-changeAt>540) automatic=next;
+    if(now-changeAt>(person.near?1300:540)) automatic=next;
   }
   // Follow the outside shoulder of the group. Keep the same side when the
   // camera wobbles or one guest disappears briefly behind another.
@@ -103,11 +104,18 @@ function makeNoelEffect(art) {
     guests=current.sort((a,b)=>a.x-b.x);
     const left=guests[0], right=guests.at(-1);
     const lo=Math.min(...guests.map(p=>p.x-p.width*.57)),hi=Math.max(...guests.map(p=>p.x+p.width*.57));
-    let dir=person?.dir || (lo>1-hi?1:-1);
-    const room=dir===1?lo:1-hi, other=dir===1?1-hi:lo;
+    const only=guests.length===1&&guests[0].eyes?guests[0].eyes.x:null;
+    let dir=person?.dir || (only!=null&&hi-lo>.62?(only>.5?1:-1):lo>1-hi?1:-1);
+    let room=dir===1?lo:1-hi, other=dir===1?1-hi:lo, patience=room<.04?150:470;
+    if(person?.near && guests.length===1){
+      // Shoulders fill a selfie from edge to edge, so go by the head. Change
+      // side only when this one has become too narrow for a second.
+      const x=person.head.x,half=8.6*person.head.cm;
+      room=(dir===1?x:1-x)-half;other=(dir===1?1-x:x)-half;patience=room<9*person.head.cm?1000:1e9;
+    }
     if(other>room+.14){
       if(!switchAt)switchAt=now;
-      if(now-switchAt>(room<.04?150:470) && now-sideSince>750){dir=-dir;sideSince=now;switchAt=0;}
+      if(now-switchAt>patience && now-sideSince>750){dir=-dir;sideSince=now;switchAt=0;}
     } else switchAt=0;
     const edge=dir===1?left:right,before=person;
     const nearest=guests.filter(p=>!p.estimated).sort((a,b)=>Math.abs(edge.x-a.x)-Math.abs(edge.x-b.x))[0];
@@ -224,7 +232,7 @@ function makeNoelEffect(art) {
       postMessage(data){frame.contentWindow.tracker.onmessage({data});},
       terminate(){frame.remove();}
     };
-    frame.src='santa/tracker.html?v=43';
+    frame.src='santa/tracker.html?v=44';
     frame.onload=()=>{
       const target=frame.contentWindow;
       if(!target?.tracker){job.onerror();return;}
@@ -240,7 +248,7 @@ function makeNoelEffect(art) {
   function track(local=false) {
     const token=epoch; jobStart=performance.now();asked=emptySince=0;
     try {
-      const job=worker=local?localTracker():new Worker('santa/pose.js?v=43');
+      const job=worker=local?localTracker():new Worker('santa/pose.js?v=44');
       function fail() {
         if(token!==epoch || worker!==job)return;
         job.terminate(); worker=null; ready=false; stillDone=false;
@@ -298,7 +306,7 @@ function makeNoelEffect(art) {
     loading=true;
     const token=epoch;
     try {
-      const {createNoel}=await import('./actor.js?v=43');
+      const {createNoel}=await import('./actor.js?v=44');
       if(token!==epoch) return;
       const model=await createNoel(768);
       if(token!==epoch){model.dispose();return;}
@@ -517,7 +525,7 @@ function makeNoelEffect(art) {
     if(requested||lensFailed)return;
     requested=true;
     const token=epoch;
-    import('./lenses.js?v=43').then(({createLenses})=>{
+    import('./lenses.js?v=44').then(({createLenses})=>{
       if(token!==epoch)return;
       lenses=createLenses();
       const small=navigator.hardwareConcurrency<=4||navigator.deviceMemory<=3;
@@ -733,17 +741,22 @@ function makeNoelEffect(art) {
     if(hold){placement={...want,...rest,time:now,place,born:-Infinity};return placement;}
     if(!p||gap>420){placement={...want,...rest,time:now,place,born:want.near?now:-Infinity};}
     else {
-      const [a,b,tx,ty]=edge.camera,X=p.x-.5,Y=p.y*h-.5*h,old=[p.x,p.y];
+      // In a selfie the guest carries the phone, so he goes where they go and the
+      // room only tugs at him a little.
+      const tug=want.near?.16:1,[a,b,tx,ty]=edge.camera.map(v=>v*tug),X=p.x-.5,Y=p.y*h-.5*h,old=[p.x,p.y];
       p.x=.5+(1+a)*X-b*Y+tx;p.y=(.5*h+b*X+(1+a)*Y+ty)/h;p.c*=1+a;p.roll+=b;
       if(!p.leave&&(want.dir!==p.dir||want.near!==p.near||(want.near&&place!==p.place)))p.leave=now;
+      const span=want.c*(want.near?9:1e3);
       if(p.leave){
         if(now-p.leave>230){placement={...want,...rest,time:now,place,born:now};return enter(placement,now,h);}
       } else {
         // Compare faces, not feet: a small roll would swing distant feet widely.
         const off=Math.hypot(want.x-p.x,(want.y-p.y)*h),sizeGap=Math.abs(want.c/p.c-1);
-        const pull=tight?70:want.near?clamp(620-off*3400,170,620):clamp(420-off*2200,110,420),k=1-Math.exp(-Math.max(1,gap)/pull);
+        const pull=tight?70:want.near?clamp(300-off*2400,90,300):clamp(420-off*2200,110,420),k=1-Math.exp(-Math.max(1,gap)/pull);
         if(!want.near&&off>.29)Object.assign(p,want,{roll:0});
         else {p.x+=(want.x-p.x)*k;p.y+=(want.y-p.y)*k;p.c*=(want.c/p.c)**(sizeGap>.25?Math.max(k,.12):k);p.roll*=1-k;p.place=place;}
+        // Never far enough away to cover his face or lose hold of a shoulder.
+        p.x=clamp(p.x,want.x-span,want.x+span);p.y=clamp(p.y,want.y-span/h,want.y+span/h);
       }
       const s=clamp(1000/Math.max(8,gap),0,60);
       p.vx=clamp((p.x-old[0]-tx)*s,-1,1);p.vy=clamp((p.y-old[1]-ty/h)*s,-1,1);p.time=now;
@@ -873,7 +886,7 @@ function makeNoelEffect(art) {
       let c,eye;
       if(over){
         const top=ey-12.5*cm;
-        c=clamp(top/42,.70*rank*cm,.85*rank*cm)*scale;eye=Math.max(top-9.5*c,24*c);
+        c=clamp(top/42,.70*rank*cm,.85*rank*cm)*scale;eye=Math.max(top-12.8*c,24*c);
         x=clamp(hx-dir*2.5*cm,17*c,w-17*c);
       } else {
         // The backup frames are drawn for one distance between the two heads.

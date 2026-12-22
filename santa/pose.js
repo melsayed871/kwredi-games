@@ -2,7 +2,7 @@
 'use strict';
 (()=>{
 const inWorker=typeof importScripts==='function';
-if(inWorker){self.exports={};importScripts('local.js?v=43','vision.js?v=43');}
+if(inWorker){self.exports={};importScripts('local.js?v=44','vision.js?v=44');}
 const channel=inWorker?self:self.tracker;
 if(!channel)return;
 // See faces.js: without this, Chrome on iPhone cannot run the worker.
@@ -92,7 +92,7 @@ async function init() {
   // The outline model traces hair, ears and clothes far more tightly than the
   // body model and takes a fraction of the time. Both extras are optional.
   const extras=ImageSegmenter.createFromOptions(files,{...canvasOption(),
-      baseOptions:{modelAssetPath:new URL('selfie.tflite?v=43',home).href,delegate:'CPU'},
+      baseOptions:{modelAssetPath:new URL('selfie.tflite?v=44',home).href,delegate:'CPU'},
       outputConfidenceMasks:true,outputCategoryMask:false
     }).then(model=>{outline=model;}).catch(()=>{})
     .then(()=>FaceDetector.createFromOptions(files,{...canvasOption(),
@@ -183,6 +183,54 @@ async function init() {
     const {W,drop,near}=stencil;
     for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=(y>>2)*W+(x>>2);if(drop[i]&&!near[i])cover[y*w+x]=0;}
   }
+  // Near the camera the outline is sure of the guest and only half sure of a
+  // ghost: a dark panel, a reflection, a window beside the head. Keep the sure
+  // part that belongs to somebody, a margin for loose hair, and no holes in it.
+  let known=null;
+  function tidy(cover,w,h) {
+    if(!known||performance.now()-known.time>4000)return;
+    const W=Math.ceil(w/cell),H=Math.ceil(h/cell),n=W*H,{people,cm}=known;
+    const sure=new Uint8Array(n),part=new Int32Array(n),sizes=[0],stack=new Int32Array(n);
+    for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+      const a=cover[Math.min(h-1,y*cell+1)*w+Math.min(w-1,x*cell+1)],b=cover[Math.min(h-1,y*cell+3)*w+Math.min(w-1,x*cell+3)];
+      sure[y*W+x]=a+b>1.44?1:0;
+    }
+    const flood=(from,open,label)=>{
+      let top=0,size=0;stack[top++]=from;part[from]=label;
+      while(top){
+        const c=stack[--top],x=c%W;size++;
+        for(const q of [c-W,c+W,x?c-1:-1,x<W-1?c+1:-1])if(q>=0&&q<n&&!part[q]&&open(q)){part[q]=label;stack[top++]=q;}
+      }
+      return size;
+    };
+    for(let i=0;i<n;i++)if(sure[i]&&!part[i])sizes.push(flood(i,q=>sure[q]===1,sizes.length));
+    const keep=new Uint8Array(sizes.length),largest=Math.max(...sizes);
+    if(!largest)return;
+    sizes.forEach((v,i)=>{if(i&&v>largest*.3)keep[i]=1;});
+    for(const p of people)for(const [dx,dy] of [[0,0],[0,5],[-3,0],[3,0]]){
+      const x=Math.floor((p.nose.x+dx*cm)*w/cell),y=Math.floor((p.nose.y*h+dy*cm*w)/cell);
+      if(x>=0&&y>=0&&x<W&&y<H)keep[part[y*W+x]]=1;
+    }
+    keep[0]=0;
+    const mine=new Uint8Array(n);for(let i=0;i<n;i++)mine[i]=keep[part[i]];
+    // Everything the outside cannot reach is a hole. Fill the small ones.
+    part.fill(0);const holes=[0];
+    for(let i=0;i<n;i++)if(!mine[i]&&!part[i])holes.push(flood(i,q=>!mine[q],holes.length));
+    const limit=Math.max(6,(6*cm*w/cell)**2);
+    const edge=new Set();
+    for(let x=0;x<W;x++){edge.add(part[x]);edge.add(part[(H-1)*W+x]);}
+    for(let y=0;y<H;y++){edge.add(part[y*W]);edge.add(part[y*W+W-1]);}
+    // Distance to the guest in cells, in two sweeps.
+    const far=new Float32Array(n);
+    for(let i=0;i<n;i++){const fill=!mine[i]&&!edge.has(part[i])&&holes[part[i]]<limit;far[i]=mine[i]?0:fill?-1:99;}
+    for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x;if(far[i]>0){if(x)far[i]=Math.min(far[i],Math.max(0,far[i-1])+1);if(y)far[i]=Math.min(far[i],Math.max(0,far[i-W])+1);}}
+    for(let y=H-1;y>=0;y--)for(let x=W-1;x>=0;x--){const i=y*W+x;if(far[i]>0){if(x<W-1)far[i]=Math.min(far[i],Math.max(0,far[i+1])+1);if(y<H-1)far[i]=Math.min(far[i],Math.max(0,far[i+W])+1);}}
+    const reach=Math.max(1.5,1.7*cm*w/cell);
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+      const f=far[(y>>2)*W+(x>>2)],j=y*w+x;
+      if(f<0)cover[j]=1;else if(f>reach)cover[j]=f>reach+1?0:cover[j]*.4;
+    }
+  }
   // Reserve a soft body shape for a guest the networks can only see as a face.
   function reserve(cover,w,h,p) {
     const r=p.width*w,x=p.x*w,y=p.y*h,shapes=[[p.nose.x*w,p.nose.y*h,r*.27,r*.35]];
@@ -207,7 +255,7 @@ async function init() {
       // picks up crowds, posters and dark windows, and the body masks are better.
       const cover=wide && began-wide<1600 ? null : trace(data);
       // Between body checks only the outline is refreshed.
-      if(quick && cover){clean(cover,w,h,performance.now());pack(data,cover,{quick:true});return;}
+      if(quick && cover){clean(cover,w,h,performance.now());tidy(cover,w,h);pack(data,cover,{quick:true});return;}
       const union=new Float32Array(w*h);
       detector.detectForVideo(data,performance.now(),result=>{
         result.landmarks.forEach((body,i)=>{
@@ -286,6 +334,9 @@ async function init() {
           if(seenBy(map,w,h,p.nose.x*w,p.nose.y*h,p.width*w*.12)<.8||(p.estimated&&seenBy(map,w,h,p.x*w,p.y*h,p.width*w*.3)<.6))reserve(map,w,h,p);
       }
       if(cover){onlyPeople(cover,union,w,h,people,performance.now());clean(map,w,h,performance.now());}
+      const measured=people.filter(p=>!p.estimated||p.eyes),near=Math.max(...people.map(p=>p.width))>.4;
+      known=near&&rely&&measured.length===people.length?{people,time:performance.now(),cm:Math.max(...people.map(p=>p.eyes?p.eyes.span/6.3:p.width/38))}:null;
+      tidy(map,w,h);
       pack(data,map,{people,rely});
     } catch(error) { channel.postMessage({failed:true,why:String(error?.message||error).slice(0,160)}); }
   };
