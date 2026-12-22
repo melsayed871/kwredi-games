@@ -12,13 +12,15 @@ const ctx={
 };
 const env=vm.createContext({
   performance:{now:()=>now},document:{createElement:()=>({getContext:()=>ctx})},
-  matchMedia:()=>({matches:true}),Worker:class {constructor(){job=this;} terminate(){}},
+  matchMedia:()=>({matches:true}),navigator:{},Path2D:class {},Worker:class {constructor(){job=this;} terminate(){}},
   Image:class {width=2560; naturalWidth=2560;complete=true;},
   self:{},importScripts(){},setTimeout
 });
 const load=name=>fs.readFileSync('santa/'+name+'.js','utf8');
-vm.runInContext(load('pose').replace('init().catch(()=>self.postMessage({failed:true}));',''),env);
-vm.runInContext(load('effect'),env);
+// The posture rule is private to the worker, so read just that function.
+const pose=load('pose');
+vm.runInContext(pose.slice(pose.indexOf('function seated'),pose.indexOf('async function init')),env);
+vm.runInContext(load('track'),env);vm.runInContext(load('effect'),env);
 const body=Array.from({length:33},()=>({visibility:1,y:.4}));
 for(const i of [23,24]){body[i].y=.6;body[i+2].y=.8;}
 assert.equal(env.seated(body),false);
@@ -41,7 +43,8 @@ assert.equal(env.seated(body),null);
   env.matchMedia=()=>({matches:false});
   send(true,1);send(true,1,520);
   santa.draw(ctx,now,null);assert.match(ctx.frame,/wave.webp/);
-  send(true,0);send(true,0,5100);
+  // Hands must stay down for a moment before the next gesture counts.
+  send(true,0);send(true,0,5100);send(true,0,400);
   send(true,2);send(true,2,320);
   santa.draw(ctx,now,null);assert.match(ctx.frame,/snow.webp/);
   send(true,2,5500);santa.draw(ctx,now,null);assert.match(ctx.frame,/sit.webp/);

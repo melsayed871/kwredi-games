@@ -1,5 +1,10 @@
 <!doctype html><meta charset="utf-8">
-<title>Local pose tracker</title>
+<title>Local camera tracker</title>
 <script>window.exports={};window.tracker={postMessage(data){if(data.failed)this.failed=true;window.receive?.(data)}};</script>
-<script src="vision.js"></script>
-<script src="pose.js?v=35"></script>
+<script src="local.js?v=36"></script>
+<script src="vision.js?v=36"></script>
+<script>
+const job=document.createElement('script');
+job.async=false;job.src=location.search.includes('faces')?'faces.js?v=36':'pose.js?v=36';
+document.head.append(job);
+</script>

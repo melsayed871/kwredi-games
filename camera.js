@@ -65,6 +65,9 @@ const RediCamera = (() => {
     music: 'M9 18V5l12-2v13M9 9l12-2M9 18a3.5 2.5 0 1 1-7 0 3.5 2.5 0 1 1 7 0M21 16a3.5 2.5 0 1 1-7 0 3.5 2.5 0 1 1 7 0',
     sound: 'M3 9h4l5-4v14l-5-4H3zM16 8q4 4 0 8M19 5q7 7 0 14',
     mic: 'M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0ZM5 10a7 7 0 0 0 14 0M12 17v4M9 21h6',
+    looks: 'M4 20 15 9M14 4v3m0 0V4m-1.5 1.5h3M19 9v3m-1.5-1.5h3M7 4v2M6 5h2M13 7l4 4',
+    light: 'M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.400M5.6 18.4 7 17M17 7l1.400-1.400M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
+    lens: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M8.5 10v.5m7-.5v.5M8 14.5q4 3.5 8 0M7 6l2-4 3 3 3-3 2 4',
     muted: 'M3 3l18 18M9 5a3 3 0 0 1 6 0v5M5 10a7 7 0 0 0 11 6M12 17v4M9 21h6'
   };
   const icon = name => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[name]}"/></svg>`;
@@ -75,25 +78,16 @@ const RediCamera = (() => {
     const root = document.createElement('dialog');
     root.id = 'redi-camera'; root.lang = lang; root.dir = lang === 'ar' ? 'rtl' : 'ltr';
     root.setAttribute('aria-label', L('KWREDi Camera', 'كاميرا KWREDi'));
-    const frames=[
-      ['Christmas 2026','كريسماس ٢٠٢٦','#ffdd92','#87041c','Merry Christmas 2026',0],
-      ['New Year 2027','سنة جديدة ٢٠٢٧','#ffdc83','#18111e','Happy New Year 2027',1],
-      ['Midnight','نص الليل','#81ffeb','#201045','HELLO 2027',3],
-      ['Snow globe','تلج','#dcfaff','#144674','Winter 2026',2],
-      ['Fireworks','ألعاب نارية','#ff98e9','#490e4f','Cheers to 2027!',3],
-      ['Gala 2026','حفلة ٢٠٢٦','#ffd072','#082e29','Holiday Party 2026',1],
-      ['Clean','بدون إطار','#ffffff','#252536','',-1]
-    ];
+    const {FRAMES:frames,LOOKS:looks}=CameraFX;
     const art=new Image();art.src='santa/holiday.webp?v=34';
-    function decal(ctx,index,x,y,size){
-      const half=art.naturalWidth/2;if(!half)return;
-      const top=[.08,.08,.94,1.04][index],height=[.82,.86,.96,.88][index];
-      ctx.drawImage(art,index%2*half,top*half,half,height*half,x,y+(1-height)*size/2,size,size*height);
-    }
+    // Order matches the cells of santa/lenses.webp.
+    const lensNames=[['classic','Santa','بابا نويل'],['nick','Full Santa','سانتا كامل'],['berry','Pink bow','فيونكة'],['elf','Elf','إلف'],['deer','Reindeer','غزال'],
+      ['snowman','Snowman','رجل التلج'],['gold','Royal','تاج ملكي'],['ice','Ice queen','ملكة التلج'],['tree','Tree','شجرة'],['y27','2027','٢٠٢٧'],['beanie','KW RED','KW RED'],['mix','Mix it up','تشكيلة']];
     root.innerHTML = `
       <div class="scene">
         <video class="feed" playsinline muted autoplay></video>
         <canvas aria-label="${L('Place KWREDi', 'حدد مكان KWREDi')}" tabindex="0"></canvas>
+        <div class="ring" hidden></div>
         <div class="preview"></div>
         <header>${button('close', L('Close', 'إغلاق'))}<b dir="ltr">KWREDi <span>CAM</span></b>
           <div class="audio-controls">
@@ -108,6 +102,10 @@ const RediCamera = (() => {
           <button data-cam="zoom-reset" title="${L('Reset camera zoom', 'رجّع الكاميرا للحجم الطبيعي')}">1×</button>
           ${button('zoom-out', L('Zoom camera out', 'بعّد الكاميرا'))}
           <button data-cam="lens" hidden></button>
+        </div>
+        <div class="extras" role="group" aria-label="${L('Camera effects','مؤثرات الكاميرا')}" hidden>
+          <button data-cam="looks" aria-expanded="false" aria-controls="looks-list">${icon('looks')}<span>${L('Looks','ألوان')}</span></button>
+          <button data-cam="light" aria-pressed="false">${icon('light')}<span>${L('Light','إضاءة')}</span></button>
         </div>
         <div class="tools">
           ${button('pin', L('Track the spot under KWREDi', 'تتبّع المكان تحت KWREDi'))}
@@ -125,16 +123,21 @@ const RediCamera = (() => {
       </div>
         <div class="tree-controls" hidden>
           <div class="effect-triggers">
-          <button data-cam="selfie-hat" aria-pressed="false" hidden>${icon('cap')}<span>${L('Hats','طاقية')}</span></button>
+          <button data-cam="selfie-hat" aria-pressed="false" aria-expanded="false" aria-controls="hat-list" hidden>${icon('lens')}<span>${L('Lenses','فلاتر')}</span></button>
           <button data-cam="trees" aria-expanded="false" aria-controls="tree-list">${icon('trees')}<span></span></button>
           <button data-cam="santa" aria-expanded="false" aria-controls="santa-list">${icon('santa')}<span>${L('Santa','بابا نويل')}</span></button>
           </div>
-          <div class="effect-list" id="frames-list" hidden>
-            ${frames.map(([en,ar,accent,base],i)=>`<button data-cam="border-${i}" style="--accent:${accent};--base:${base}">${L(en,ar)}</button>`).join('')}
+          <div class="effect-list strip" id="frames-list" hidden>
+            ${frames.map(([en,ar,accent,base],i)=>`<button data-cam="border-${i}" style="--accent:${accent};--base:${base}"><i></i><span>${L(en,ar)}</span></button>`).join('')}
           </div>
-          <div class="effect-list" id="hat-list" hidden>
-            ${[['classic','Santa','بابا نويل'],['berry','Pink bow','فيونكة'],['elf','Elf','إلف'],['deer','Reindeer','غزال'],['gold','Gold crown','تاج دهبي'],['ice','Ice crown','تاج تلج'],['mix','Mix it up','تشكيلة'],['off','Hats off','من غير']].map(([id,en,ar])=>`<button data-cam="hat-${id}">${L(en,ar)}</button>`).join('')}
-            <button data-cam="smile">${L('Smile shutter · Photo','صورة بالابتسامة')}</button>
+          <div class="effect-list strip" id="looks-list" hidden>
+            <button data-cam="soft" aria-pressed="false"><i class="soft">${icon('pose')}</i><span>${L('Soft skin','بشرة ناعمة')}</span></button>
+            ${looks.map(([en,ar,fill],i)=>`<button data-cam="look-${i}"><i style="background:${fill}"></i><span>${L(en,ar)}</span></button>`).join('')}
+          </div>
+          <div class="effect-list strip" id="hat-list" hidden>
+            <button data-cam="hat-off"><i class="none">${icon('close')}</i><span>${L('None','من غير')}</span></button>
+            ${lensNames.map(([id,en,ar],i)=>`<button data-cam="hat-${id}"><i style="--cell:${i}"></i><span>${L(en,ar)}</span></button>`).join('')}
+            <button data-cam="smile"><i class="smile">${icon('pose')}</i><span>${L('Smile shutter','صوّر بابتسامة')}</span></button>
           </div>
           <div class="effect-list" id="santa-list" hidden>
             <button data-cam="smart">${L('Auto','تلقائي')}</button>
@@ -147,7 +150,7 @@ const RediCamera = (() => {
             <button data-cam="giant">${L('Giant','عملاق')}</button>
             <button data-cam="wave">${L('Wave & invite','ترحيب')}</button>
             <button data-cam="santa-off">${L('Santa off','إخفاء بابا نويل')}</button>
-            <button data-cam="hats" aria-pressed="false">${L('Santa hats','طاقية بابا نويل')}</button>
+            <button data-cam="hats" aria-pressed="false">${L('Lenses & hats','فلاتر وطواقي')}</button>
             <button data-cam="redi" aria-pressed="true">KWREDi</button>
           </div>
           <div class="effect-list" id="tree-list" hidden>
@@ -219,7 +222,7 @@ const RediCamera = (() => {
     let audio, sounds = false, music = false, loadingSound = '';
     const badge = find('.lock');
     const trees = makeTreeScene(), list = find('#tree-list'), treeLabel = find('[data-cam=trees] span');
-    const frameList=find('#frames-list'),hatList=find('#hat-list'), santa=makeNoelEffect(art), santaList=find('#santa-list');
+    const frameList=find('#frames-list'),hatList=find('#hat-list'),looksList=find('#looks-list'), santa=makeNoelEffect(art), santaList=find('#santa-list');
     function santaMenu(show) {
       santaList.hidden=!show;
       control('santa').setAttribute('aria-expanded', String(show));
@@ -234,7 +237,7 @@ const RediCamera = (() => {
     let lastStyle=-1,restoreSanta=treeLink||partyLink?'smart':'off',restoreHats=false,showRedi=true,treeOff=false,trickTimer;
     const poseLabels=L({behind:'Behind',sit:'Sitting',hug:'Hug',beside:'Beside',wave:'Wave'},
       {behind:'وراكم',sit:'قاعد',hug:'حضن',beside:'جنبكم',wave:'ترحيب'});
-    const checking=()=>!!(trees.id || santa.mode!=='off' || santa.hats) && santa.detecting;
+    const checking=()=>!!(trees.id || santa.mode!=='off') && santa.detecting;
     const trickButtons=['gift','dance','snow','hearts'].map(control);
     const treeStatus = document.createElement('div');
     treeStatus.className = 'tree-status';
@@ -242,12 +245,36 @@ const RediCamera = (() => {
     badge.after(treeStatus);
     function treeMenu(show) {
       frameList.hidden=true;control('party').setAttribute('aria-expanded','false');
-      hatList.hidden=true;
+      hatList.hidden=looksList.hidden=true;
+      control('selfie-hat').setAttribute('aria-expanded','false');control('looks').setAttribute('aria-expanded','false');
+      root.classList.remove('strip-open');
       santaMenu(false);
       list.hidden = !show;
       control('trees').setAttribute('aria-expanded', String(show));
       for (const b of list.children) b.setAttribute('aria-pressed', String(b.dataset.cam ===
         (typeof trees.mode === 'number' ? 'tree'+trees.mode : trees.mode)));
+    }
+    // Lens, look and frame pickers stay open so you can swipe through them
+    // with the live camera behind. Tap the picture to put them away.
+    function strip(el,name,on) {
+      const open=el.hidden;
+      treeMenu(false);
+      if(!open)return;
+      el.hidden=false;control(name).setAttribute('aria-expanded','true');root.classList.add('strip-open');
+      choose(el,on);
+    }
+    function choose(el,on) {
+      for(const b of el.children)b.setAttribute('aria-pressed',String(on(b.dataset.cam)));
+      el.querySelector('[aria-pressed=true]')?.scrollIntoView({inline:'center',block:'nearest'});
+    }
+    const hatOn=name=>name==='hat-'+(santa.hats?santa.hatStyle:'off');
+    const lookOn=name=>name==='soft'?!!santa.soft:name==='look-'+lookId;
+    const frameOn=name=>name==='border-'+frameId;
+    let painted=false;
+    function framePreviews() {
+      if(painted||!art.naturalWidth)return;
+      painted=true;
+      [...frameList.children].forEach((b,i)=>b.firstElementChild.replaceChildren(CameraFX.preview(i,art)));
     }
     function treeUI() {
       const id = trees.id, placing = trees.hint();
@@ -264,9 +291,10 @@ const RediCamera = (() => {
         : trees.weak && source === feed ? L('Hold still · No tracking','ثبّت الموبايل · بدون تتبّع')
         : santa.loading ? L('Loading Santa…','بنجهّز بابا نويل…')
         : checking() ? L('Checking for people…','بندور على الأشخاص…')
+        : (santa.hats||santa.soft) && santa.preparing ? L('Loading lens…','بنجهّز الفلتر…')
         : santa.hats && santa.needsSpace ? L('Leave more room above your head','سيب مساحة فوق راسك')
-        : santa.hats && santa.basicHats && santa.hasEyes ? L('Basic hats · Expressions unavailable','طواقي عادية · التعبيرات مش متاحة')
-        : santa.hats && !santa.hasEyes ? (santa.status==='fallback'?L('Hats need face tracking · Retry online','الطاقية محتاجة تتبّع الوجه · جرّب بالإنترنت'):L('Look at the camera for hats','بص للكاميرا عشان الطاقية'))
+        : santa.hats && santa.basicHats && santa.hasEyes ? L('Simple lenses · Face detail unavailable','فلاتر بسيطة · تفاصيل الوجه مش متاحة')
+        : santa.hats && !santa.hasEyes ? (santa.status==='fallback'?L('Lenses need face tracking · Retry online','الفلاتر محتاجة تتبّع الوجه · جرّب بالإنترنت'):L('Look at the camera','بص للكاميرا'))
         : santa.mode==='sit' && santa.guest && Math.max(santa.guest.lo,1-santa.guest.hi)<.21 ? L('Frame a little wider for the seat','وسّع الكادر شوية عشان الكرسي')
         : santa.mode==='behind' && santa.status==='search' ? L('Step into view for Behind','ادخلوا في الكادر')
         : id && santa.needsTap ? L('Tap between shoulders to hide lights','دوس بين الكتفين لإخفاء الأنوار')
@@ -333,11 +361,14 @@ const RediCamera = (() => {
       const live = next === 'live', rec = next === 'recording';
       points.clear(); pinch = null;
       find('.camera-zoom').hidden = !live && !rec;
+      find('.extras').hidden = !live || test;
+      lightUI();
       lensUI();
       badge.hidden = !live && !rec;
       find('.tree-controls').hidden = !live || test;
-      control('trees').hidden = mirrored;
-      control('selfie-hat').hidden = !mirrored;
+      const portrait=mirrored || (!!source && source!==feed && !treeLink);
+      control('trees').hidden = portrait;
+      control('selfie-hat').hidden = !portrait;
       treeStatus.hidden = !live && !rec;
       treeMenu(false);
       find('footer').hidden = !live && !rec && next !== 'review';
@@ -386,7 +417,7 @@ const RediCamera = (() => {
     }
     const shutter = control('shutter'), count = find('.count');
     let fitGroup=false;
-    let smileUntil=0, frameId=test||treeLink?frames.length-1:new URLSearchParams(location.search).get('frame')==='2027'?1:0;
+    let smileUntil=0, lookId=0, lightOn=false, torch=null, placed=false, hinted=false, frameId=test||treeLink?frames.length-1:new URLSearchParams(location.search).get('frame')==='2027'?1:0;
     let holiday = !test && !treeLink, delay = 0, tick, held, press, quick;
     root.classList.toggle('event', holiday);
     function cancelTimer() {
@@ -403,56 +434,25 @@ const RediCamera = (() => {
         if (state === 'live' && !shutter.disabled) shoot();
       }, 1000);
     }
-    // Draw after zoom so the event frame stays fixed in every export.
-    function festive(w,h,now) {
-      const u=Math.min(w,h)/400;
-      g.save();g.scale(u,u);w/=u;h/=u;
-      const variant=frames[frameId], [,,accent,base,label,kind]=variant;
-      const clock=matchMedia('(prefers-reduced-motion: reduce)').matches?1000:now;
-      const grad=g.createLinearGradient(0,0,0,h);
-      grad.addColorStop(0,base+'77');grad.addColorStop(.15,base+'00');
-      grad.addColorStop(.82,base+'00');grad.addColorStop(1,base+'aa');
-      g.fillStyle=grad;g.fillRect(0,0,w,h);
-      g.strokeStyle=accent;g.lineWidth=1.2;
-      for(const side of [0,1]){
-        g.save();if(side){g.translate(w,0);g.scale(-1,1);}
-        for(const lower of [0,1]){
-          g.save();if(lower){g.translate(0,h);g.scale(1,-1);}
-          g.beginPath();g.moveTo(7,76);g.lineTo(7,22);g.quadraticCurveTo(7,7,22,7);g.lineTo(96,7);g.stroke();
-          g.restore();
-        }
-        if(kind===0||kind===1){
-          decal(g,kind,-22,-23,130);
-          decal(g,kind,-25,h-81,125);
-        }else{
-          const x=42,y=46;
-          if(kind===2)decal(g,2,4,3,74);
-          else for(let i=0;i<28;i++){
-            const a=i*Math.PI/14,r=12+(i%3)*5+((clock*.019)%25);
-            g.globalAlpha=.35+.55*Math.sin(i+clock*.002)**2;
-            g.beginPath();g.moveTo(x+Math.cos(a)*r,y+Math.sin(a)*r);
-            g.lineTo(x+Math.cos(a)*(r+9),y+Math.sin(a)*(r+9));g.stroke();
-          }
-        }
-        g.restore();
+    // The selfie light is a bright border on the screen. The back camera uses
+    // the phone's own torch where the browser allows it.
+    function lightUI() {
+      const front=mirrored && source===feed;
+      control('light').hidden=!(front || torch);
+      control('light').setAttribute('aria-pressed',String(lightOn));
+      const ring=lightOn && front && (state==='live' || state==='recording');
+      find('.ring').hidden=!ring;root.classList.toggle('lit',ring);
+    }
+    async function toggleLight() {
+      const next=!lightOn;
+      if(torch){
+        try{await torch.applyConstraints({advanced:[{torch:next}]});}
+        catch{message(L('The flash isn’t available','الفلاش مش متاح'));return;}
       }
-      for(let i=0;i<52;i++){
-        const y=(i*h*.618+clock*(.012+.007*(i%4)))%(h+8)-4;
-        const x=i%2?w-4-((i*37)%25):4+((i*37)%25);
-        g.fillStyle=i%3?accent:'#fff';g.globalAlpha=.55+.4*Math.sin(i+clock*.003);
-        if(kind===1||kind===3){g.save();g.translate(x,y);g.rotate(clock*.002+i);g.fillRect(-1,-3,2,6);g.restore();}
-        else {g.beginPath();g.arc(x,y,i%3+.7,0,Math.PI*2);g.fill();}
-      }
-      g.globalAlpha=1;g.translate(w/2,h-31);
-      g.fillStyle=base+'eb';g.beginPath();if(g.roundRect)g.roundRect(-113,-22,226,44,kind===3?4:21);else g.rect(-113,-22,226,44);g.fill();g.stroke();
-      g.textAlign='center';g.direction='ltr';g.fillStyle=accent;
-      g.font='bold 10px system-ui';g.fillText('K W   R E D',0,-7);
-      g.fillStyle='white';g.font=kind===1?'italic bold 19px Georgia,serif':'bold 16px system-ui';
-      g.fillText(label,0,12,199);
-      g.restore();
+      lightOn=next;lightUI();
     }
     function release(keepMic = false) {
-      smileUntil=0;cancelTimer(); clearTimeout(held); press = quick = null;
+      torch=null;lightOn=false;smileUntil=0;cancelTimer(); clearTimeout(held); press = quick = null;
       generation++;
       if (!keepMic) releaseMic();
       audio?.stop(); loadingSound = ''; stop(feed.srcObject); feed.srcObject = null;
@@ -472,7 +472,7 @@ const RediCamera = (() => {
       release(); clearReview(); clearTimeout(messageTimer);
       document.removeEventListener('visibilitychange', visibility);
       window.removeEventListener('pagehide', close);
-      audio?.close(); root.remove(); session = null;
+      audio?.close(); CameraFX.clear(); root.remove(); session = null;
       if (master) master.gain.value = soundOn ? 1 : 0;
     }
     function visibility() {
@@ -490,7 +490,13 @@ const RediCamera = (() => {
       trees.reset(test || mirrored || treeOff ? 'off' : 'auto');
       if (restoreSanta!=='off') santa.select(restoreSanta);
       if (restoreHats) santa.toggleHats(true);
-      source = input; badge.textContent = ''; mode('live');
+      source = input; badge.textContent = '';
+      santa.still = input !== feed;
+      // In a selfie KWREDi waits beside you instead of covering your face.
+      if (!placed) Object.assign(pos, mirrored ? {x:.82,y:.86,size:.25} : {x:.5,y:.66,size:.53});
+      const track = input === feed && !mirrored ? feed.srcObject?.getVideoTracks()[0] : null;
+      try { torch = track?.getCapabilities?.().torch ? track : null; } catch { torch = null; }
+      mode('live');
       if (partyLink && santa.mode==='smart') {
         message(L('Raise both hands for snow · Wave together for hearts','ارفع إيديك للتلج · لوّحوا مع بعض للقلوب'),4200);
         return;
@@ -508,7 +514,7 @@ const RediCamera = (() => {
         return;
       }
       if(mirrored) {
-        if(!santa.hats)message(L('Tap Hats for a Santa selfie','دوس على طاقية لسيلفي بابا نويل'),2400);
+        if(!santa.hats)message(L('Tap Lenses for a Santa selfie','دوس على فلاتر لسيلفي بابا نويل'),2400);
         return;
       }
       message(L('Drag to move · Pinch to zoom camera', 'اسحب للتحريك · قرّب الكاميرا بصباعين'), 4500);
@@ -540,7 +546,7 @@ const RediCamera = (() => {
       lensUI();
     }
     async function openLens(option, id) {
-      const video = { facingMode:{ideal:facing}, width:{ideal:1920}, height:{ideal:1080} };
+      const video = { facingMode:{ideal:facing}, width:{ideal:1920}, height:{ideal:1080}, frameRate:{ideal:30} };
       if (option?.deviceId) video.deviceId = {exact:option.deviceId};
       const stream = await navigator.mediaDevices.getUserMedia({video, audio:false});
       const track = stream.getVideoTracks()[0];
@@ -663,7 +669,9 @@ const RediCamera = (() => {
         }
         treeUI();
       }
-      santa.capture(canvas,now,source!==feed,!!trees.id);
+      // In a selfie KWREDi stands in front. Everywhere else people come first.
+      const front=mirrored && santa.mode==='off' && !trees.id;
+      santa.capture(canvas,now,source!==feed,!!trees.id,front);
       if (pin) {
         const result = pin(canvas, pos);
         if (result === 'weak') {
@@ -695,8 +703,9 @@ const RediCamera = (() => {
           }
           actor.x=clamp(actor.x,.095,.905);actor.y=Math.min(.966,actor.y);
         }
-        if(actor && showRedi) drawCharacter(canvas,actor,now);
+        if(actor && showRedi && !front) drawCharacter(canvas,actor,now);
         santa.foreground(g);
+        if(actor && showRedi && front) drawCharacter(canvas,actor,now);
       }
       // Ease button steps while filming. The same canvas supplies preview, JPEG and video.
       if (targetZoom !== view.zoom) {
@@ -708,7 +717,8 @@ const RediCamera = (() => {
         const cw = w / view.zoom, ch = h / view.zoom;
         g.drawImage(canvas, view.x * w - cw / 2, view.y * h - ch / 2, cw, ch, 0, 0, w, h);
       }
-      if (holiday) festive(w,h,now);
+      if (lookId) CameraFX.look(g,w,h,lookId,now);
+      if (holiday) CameraFX.frame(g,w,h,now,frameId,art);
       if(smileUntil && state==='live'){
         if(now>smileUntil){smileUntil=0;message(L('Tap to take a photo','دوس للتصوير'));}
         else if(now>smileUntil-11300 && santa.smiling && !shutter.disabled){
@@ -831,7 +841,7 @@ const RediCamera = (() => {
       for (const mimeType of types) {
         if (mimeType && !MediaRecorder.isTypeSupported?.(mimeType)) continue;
         try {
-          const recorder = new MediaRecorder(stream, mimeType ? { mimeType, videoBitsPerSecond:5000000 } : {});
+          const recorder = new MediaRecorder(stream, mimeType ? { mimeType, videoBitsPerSecond:8000000 } : {});
           const take = { recorder, trees: !!trees.id, autoScan: trees.mode==='auto', start: performance.now(), frames: 0, matched: 0 };
           recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
           recorder.onerror = () => { take.failed = true; if (recording === take) finish(); };
@@ -875,7 +885,10 @@ const RediCamera = (() => {
       const autoPin = !trees.id && santa.mode==='off' && showRedi && video && source === feed && !mirrored && !manualOff;
       if (autoPin && !pin) arm();
       lastDraw = -Infinity;
-      if (!frame(performance.now())) {
+      santa.sharp = !video;
+      const drawn = frame(performance.now());
+      santa.sharp = false;
+      if (!drawn) {
         message(L('Waiting for camera…', 'مستنيين الكاميرا…'));
         return;
       }
@@ -905,9 +918,9 @@ const RediCamera = (() => {
     function move(x, y) {
       if (!showRedi || trees.id || trees.hint() || recording?.trees || (recording && lock === 'locked')) return;
       if (trees.mode === 'auto') trees.reset('off');
-      unpin(); pos.x = clamp(x, 0.04, 0.96); pos.y = clamp(y, 0.12, 0.97);
+      placed = true; unpin(); pos.x = clamp(x, 0.04, 0.96); pos.y = clamp(y, 0.12, 0.97);
     }
-    function resize(k) { if(santa.mode!=='off') { santa.resize(k); return; } pos.size = clamp(pos.size * k, 0.14, 1.25); }
+    function resize(k) { if(santa.mode!=='off') { santa.resize(k); return; } placed = true; pos.size = clamp(pos.size * k, 0.14, 1.25); }
     function action(name) {
       if(smileUntil){smileUntil=0;message('');}
       if (tick && name !== 'shutter') cancelTimer();
@@ -919,16 +932,17 @@ const RediCamera = (() => {
       }
       if (name === 'pick') { picker.click(); return; }
       if (state !== 'live' && state !== 'recording') return;
-      if(name==='party'){
-        const open=frameList.hidden;treeMenu(false);frameList.hidden=!open;
-        control('party').setAttribute('aria-expanded',String(open));
-        [...frameList.children].forEach((b,i)=>b.setAttribute('aria-pressed',String(i===frameId)));
-        return;
+      if(name==='party'){framePreviews();strip(frameList,'party',frameOn);return;}
+      if(name==='looks'){strip(looksList,'looks',lookOn);return;}
+      if(name==='light'){toggleLight();return;}
+      if(name==='soft'){
+        santa.setSoft(santa.soft?0:.78);choose(looksList,lookOn);treeUI();return;
       }
+      if(name?.startsWith('look-')){lookId=Number(name.slice(5));choose(looksList,lookOn);control('looks').setAttribute('aria-pressed',String(!!lookId));return;}
       if(name?.startsWith('border-')){
         frameId=Number(name.slice(7));holiday=frameId!==frames.length-1;
         root.classList.toggle('event',holiday);control('party').setAttribute('aria-pressed',String(holiday));
-        treeMenu(false);message('');return;
+        choose(frameList,frameOn);message('');return;
       }
       if(name==='smile'){
         treeMenu(false);if(state!=='live'||video)return;
@@ -938,26 +952,22 @@ const RediCamera = (() => {
       }
       if(name==='selfie-hat'||name==='hats'){
         control('smile').hidden=video;
-        const open=hatList.hidden;
-        treeMenu(false);hatList.hidden=!open;
-        for(const item of hatList.children)item.setAttribute('aria-pressed',String(item.dataset.cam==='hat-'+(santa.hats?santa.hatStyle:'off')));
-        return;
+        strip(hatList,'selfie-hat',hatOn);return;
       }
       if(name?.startsWith('hat-')){
-        treeMenu(false);
         if(name==='hat-off'){santa.toggleHats(false);message('');}
         else {
           santa.setStyle(name.slice(4));
-          message(L('Smile for hearts · Wink for stars · Open wide for snow','ابتسم للقلوب · اغمز للنجوم · افتح بقك للتلج'),3600);
+          if(!hinted){hinted=true;message(L('Smile for hearts · Wink for stars · Open wide for snow','ابتسم للقلوب · اغمز للنجوم · افتح بقك للتلج'),4200);}
         }
-        treeUI();return;
+        choose(hatList,hatOn);treeUI();return;
       }
       if (name === 'santa') {
         const show=santaList.hidden;
         treeMenu(false); santaMenu(show); return;
       }
       if (name === 'trees') { treeMenu(list.hidden); return; }
-      if (!list.hidden || !santaList.hidden || !hatList.hidden || !frameList.hidden) treeMenu(false);
+      if (!list.hidden || !santaList.hidden || root.classList.contains('strip-open')) treeMenu(false);
       switch (name) {
         case 'lens':
           if (!lens.hidden && !lens.disabled) startCamera(baseZoom === .5 ? null : wideOption, true);
@@ -1100,7 +1110,7 @@ const RediCamera = (() => {
       };
     }
     canvas.onpointerdown = e => {
-      if (!list.hidden || !santaList.hidden || !hatList.hidden || !frameList.hidden) { treeMenu(false); return; }
+      if (!list.hidden || !santaList.hidden || root.classList.contains('strip-open')) { treeMenu(false); return; }
       if (points.size >= 2) return;
       const r = imageBounds();
       if (e.clientX < r.left || e.clientX > r.left + r.width || e.clientY < r.top || e.clientY > r.top + r.height) return;

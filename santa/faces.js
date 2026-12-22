@@ -1,42 +1,90 @@
-// Local-only, optional face tracking. Return compact geometry, never pixels.
+// On-device face tracking. Frames arrive as bitmaps and leave memory after each
+// pass. Only geometry goes back to the page: a 3D head pose, 478 face points
+// and a few expression scores. Nothing identifies a person.
 'use strict';
-self.exports={};
-importScripts('vision.js');
+(()=>{
+const inWorker=typeof importScripts==='function';
+if(inWorker){self.exports={};importScripts('local.js?v=36','vision.js?v=36');}
+const channel=inWorker?self:self.tracker;
+if(!channel)return;
 const {FaceLandmarker,FilesetResolver}=self.exports;
 delete self.exports;
-function measure(points,blend,w,h) {
-  const pt=i=>({x:points[i].x*w,y:points[i].y*h,z:points[i].z*w});
-  const a=pt(33),b=pt(263),top=pt(10),chin=pt(152),l=pt(234),r=pt(454);
-  const roll=Math.atan2(b.y-a.y,b.x-a.x);
-  const length=Math.hypot(top.x-chin.x,top.y-chin.y);
-  const across=Math.hypot(r.x-l.x,r.y-l.y);
-  // Include some depth when the head turns, bounded by projected head height.
-  const width=Math.max(across,Math.min(length*.87,Math.hypot(across,.82*(r.z-l.z))));
-  const mid={x:(l.x+r.x)/2,y:(l.y+r.y)/2};
-  const x=mid.x*.42+top.x*.58;
-  const y=top.y+Math.tan(roll)*(x-top.x)+.095*length;
-  const score=Object.fromEntries((blend?.categories||[]).map(v=>[v.categoryName,v.score]));
-  const {eyeBlinkLeft:left,eyeBlinkRight:right,mouthSmileLeft:sl,mouthSmileRight:sr,jawOpen}=score;
-  const reaction=Math.max(left,right)>.56 && Math.min(left,right)<.30?'wink':
-    jawOpen>.42?'snow':(sl+sr)/2>.52?'hearts':'';
-  const yaw=Math.max(-.85,Math.min(.85,Math.atan2(r.z-l.z,across)));
-  const pitch=Math.max(-.19,Math.min(.19,(chin.z-top.z)/Math.max(1,length)*.52));
-  return {yaw,pitch,x:x/w,y:y/h,width:width/w,roll,reaction,eyeX:(a.x+b.x)/(2*w),eyeY:(a.y+b.y)/(2*h)};
+const WASM='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/wasm';
+const MODEL='https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
+const canvas=()=>inWorker?{}:{canvas:document.createElement('canvas')};
+// WebKit has had GPU process crashes and scrambled results with this delegate,
+// so Apple mobile devices use the SIMD CPU path. It is fast on their chips.
+const agent=self.navigator;
+const apple=/iP(hone|ad|od)/.test(agent.userAgent)||(/Mac/.test(agent.userAgent)&&agent.maxTouchPoints>1);
+
+let files,model,delegate,busy=false;
+const create=async use=>FaceLandmarker.createFromOptions(files,{...canvas(),
+  baseOptions:{modelAssetPath:MODEL,delegate:use},runningMode:'VIDEO',numFaces:6,
+  minFaceDetectionConfidence:.5,minFacePresenceConfidence:.5,minTrackingConfidence:.5,
+  outputFaceBlendshapes:true,outputFacialTransformationMatrixes:true});
+
+const keep=['eyeBlinkLeft','eyeBlinkRight','mouthSmileLeft','mouthSmileRight','jawOpen','browInnerUp','mouthPucker','cheekPuff'];
+function pack(result){
+  const faces=[],moved=[];
+  result.faceLandmarks.forEach((points,i)=>{
+    const matrix=result.facialTransformationMatrixes[i]?.data;
+    if(!matrix||matrix.length!==16)return;
+    const pts=new Float32Array(points.length*3);
+    for(let j=0;j<points.length;j++){pts[3*j]=points[j].x;pts[3*j+1]=points[j].y;pts[3*j+2]=points[j].z;}
+    const m=Float32Array.from(matrix),score={};
+    for(const v of result.faceBlendshapes[i]?.categories||[])if(keep.includes(v.categoryName))score[v.categoryName]=v.score;
+    if(!m.every(Number.isFinite)||!pts.every(Number.isFinite))return;
+    faces.push({m,pts,score});moved.push(m.buffer,pts.buffer);
+  });
+  return [faces,moved];
+}
+// GPU results are only trusted after they agree with a head-shaped face.
+function plausible(faces){
+  return faces.every(({pts})=>{
+    const eye=Math.hypot(pts[33*3]-pts[263*3],pts[33*3+1]-pts[263*3+1]);
+    const tall=Math.hypot(pts[30]-pts[152*3],pts[31]-pts[152*3+1]);
+    return eye>.002&&tall>.004&&tall/eye<9&&pts[30]>-1&&pts[30]<2;
+  });
+}
+let timed=0,spent=0;
+async function toCPU(){
+  busy=true;
+  try{const next=await create('CPU');model.close();model=next;delegate='CPU';}
+  finally{busy=false;}
 }
 async function start(){
-  const files=await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22-rc.20250304/wasm');
-  const model=await FaceLandmarker.createFromOptions(files,{
-    baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',delegate:'CPU'},
-    runningMode:'VIDEO',numFaces:6,outputFaceBlendshapes:true
-  });
-  self.onmessage=({data})=>{
+  files=await FilesetResolver.forVisionTasks(WASM);
+  try{
+    if(apple)throw 0;
+    delegate='GPU';model=await create('GPU');
+  }catch{delegate='CPU';model=await create('CPU');}
+  channel.onmessage=async({data})=>{
+    const {frame,time,id}=data,aspect=frame.height/frame.width;
+    if(busy){frame.close?.();channel.postMessage({skip:true,id});return;}
     try{
-      const result=model.detectForVideo(data,performance.now());
-      const faces=result.faceLandmarks.map((points,i)=>measure(points,result.faceBlendshapes[i],data.width,data.height))
-        .filter(p=>Number.isFinite(p.y)&&p.width>.035&&Math.abs(p.roll)<1.32);
-      self.postMessage({faces});
-    }catch{ self.postMessage({failed:true}); }
+      const begin=performance.now(),result=model.detectForVideo(frame,Math.max(begin,time||0));
+      const ms=performance.now()-begin;
+      frame.close?.();
+      const [faces,moved]=pack(result);
+      if(delegate==='GPU'){
+        // The first passes compile shaders, so judge the speed after those.
+        // A phone without a usable GPU shows itself within three frames.
+        if(++timed>6)spent+=ms;
+        if(!plausible(faces)||(timed>2&&timed<7&&ms>140)||(timed===18&&spent/12>42)){
+          channel.postMessage({skip:true,id});await toCPU();return;
+        }
+      }
+      channel.postMessage({faces,id,time,ms,delegate,aspect},moved);
+    }catch(error){
+      frame.close?.();
+      if(delegate==='GPU'){
+        try{await toCPU();channel.postMessage({skip:true,id});return;}catch{}
+      }
+      channel.postMessage({failed:true});
+    }
   };
-  self.postMessage({ready:true});
+  channel.postMessage({ready:true,delegate});
 }
-start().catch(()=>self.postMessage({failed:true}));
+if(inWorker&&(typeof OffscreenCanvas==='undefined'||!new OffscreenCanvas(2,2).getContext('webgl2')))channel.postMessage({failed:true});
+else start().catch(()=>channel.postMessage({failed:true}));
+})();

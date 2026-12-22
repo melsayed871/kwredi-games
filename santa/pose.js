@@ -2,13 +2,13 @@
 'use strict';
 (()=>{
 const inWorker=typeof importScripts==='function';
-if(inWorker){self.exports={};importScripts('vision.js');}
+if(inWorker){self.exports={};importScripts('local.js?v=36','vision.js?v=36');}
 const channel=inWorker?self:self.tracker;
 if(!channel)return;
 const canvasOption=()=>inWorker?{}:{canvas:document.createElement('canvas')};
 const {PoseLandmarker,FaceDetector,FilesetResolver}=self.exports;
 delete self.exports;
-const wasm='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22-rc.20250304/wasm';
+const wasm='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/wasm';
 const models='https://storage.googleapis.com/mediapipe-models/';
 const maxGuests=6;
 

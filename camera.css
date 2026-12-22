@@ -220,7 +220,7 @@
 @media (orientation:landscape) {
   #redi-camera .modes {display:grid;grid-template-columns:1fr 1fr}
   #redi-camera .modes button {padding:0 3px;font-size:12px}
-  #redi-camera .modes [data-cam=photo],#redi-camera .modes [data-cam=video] {grid-column:span 2;min-height:34px}
+  #redi-camera .modes [data-cam=photo],#redi-camera .modes [data-cam=video] {grid-column:span 2;min-height:46px}
   #redi-camera .shoot {gap:3px}
 }
 @media (orientation:portrait) {
@@ -231,7 +231,7 @@
   #redi-camera .effect-triggers button {max-width:calc((100vw - 222px)/2);min-width:46px;padding:1px 3px}
 }
 @media (orientation:portrait) and (max-width:359px) {
-  #redi-camera .modes button {min-width:42px;padding:0 4px;font-size:12px}
+  #redi-camera .modes button {min-width:46px;padding:0 3px;font-size:12px}
 }
 /* Leave the event ribbon visible under the live action buttons. */
 @media (orientation:portrait) {
@@ -243,28 +243,69 @@
   #redi-camera.event .tricks {bottom:62px}
   #redi-camera.event.has-tricks .notice {bottom:116px}
 }
-#redi-camera #hat-list {max-height:calc(100dvh - 230px);overflow:auto;touch-action:pan-y;z-index:4}
-#redi-camera #hat-list button {touch-action:pan-y}
-#redi-camera #hat-list button::before {content:"";width:13px;height:13px;border-radius:50%;margin-inline-end:7px;background:var(--swatch,#d61536);box-shadow:0 0 0 2px #fff9}
-#redi-camera #hat-list [data-cam=hat-berry] {--swatch:#f36bb5}
-#redi-camera #hat-list [data-cam=hat-elf] {--swatch:#00885e}
-#redi-camera #hat-list [data-cam=hat-deer] {--swatch:#be7a41}
-#redi-camera #hat-list [data-cam=hat-gold] {--swatch:#ffb300}
-#redi-camera #hat-list [data-cam=hat-ice] {--swatch:#89dfff}
-#redi-camera #hat-list [data-cam=hat-mix] {--swatch:conic-gradient(red,gold,teal,pink,red)}
-#redi-camera #hat-list [data-cam=hat-off] {--swatch:#262632}
-@media (orientation:landscape) {
- #redi-camera #hat-list {max-height:calc(100dvh - 20px);left:86px;width:min(54vw,345px)}
-}
-#redi-camera #frames-list {max-height:calc(100dvh - 229px);overflow:auto;touch-action:pan-y}
-#redi-camera #frames-list button {background:var(--base);color:var(--accent);border:1px solid var(--accent);touch-action:pan-y}
-#redi-camera #frames-list button[aria-pressed=true]::before {content:'✓';margin-inline-end:4px}
-#redi-camera #frames-list button:last-child,#redi-camera [data-cam=smile] {grid-column:span 2}
-#redi-camera #hat-list [data-cam=smile] {color:#ffe298;background:#5e1331}
-#redi-camera #hat-list [data-cam=smile]::before {content:'☺';box-shadow:none;background:none;font-size:21px;height:auto;width:auto}
-@media (orientation:landscape){
- #redi-camera #frames-list {max-height:calc(100dvh - 20px);left:86px;width:min(54vw,345px)}
-}
 @media (orientation:portrait) and (max-width:380px){
- #redi-camera .modes button {min-width:39px;padding:0 4px;font-size:12px}
+ #redi-camera .modes button {min-width:46px;padding:0 3px;font-size:12px}
 }
+
+/* Swipeable strips for lenses, looks and frames. The camera stays visible
+   behind them and every tap applies at once. */
+#redi-camera .effect-list.strip {
+  display:flex; gap:4px; width:100%; max-width:560px; padding:12px 14px 8px; border-radius:0; box-shadow:none;
+  background:linear-gradient(#0b0b1400,#0b0b14d9 34%); overflow-x:auto; overscroll-behavior-x:contain; scrollbar-width:none;
+  scroll-snap-type:x proximity; touch-action:pan-x; z-index:4;
+}
+#redi-camera .effect-list.strip::-webkit-scrollbar { display:none }
+#redi-camera .effect-list.strip button {
+  flex:none; flex-direction:column; gap:5px; width:74px; min-height:92px; padding:3px 0 2px; border-radius:16px; background:none;
+  font-size:12px; line-height:1.15; text-align:center; scroll-snap-align:center; touch-action:pan-x; text-shadow:0 1px 3px #000;
+}
+#redi-camera .effect-list.strip button span { max-width:100%; min-height:2.3em; display:grid; align-items:start }
+#redi-camera .effect-list.strip i {
+  width:58px; height:58px; border-radius:50%; display:grid; place-items:center; overflow:hidden; flex:none;
+  background:#2a2a3c; box-shadow:0 0 0 2px #ffffff59; transition:transform .16s,box-shadow .16s;
+}
+#redi-camera .effect-list.strip button[aria-pressed=true] { color:var(--gold); background:none }
+#redi-camera .effect-list.strip button[aria-pressed=true] i { box-shadow:0 0 0 3px var(--gold); transform:scale(1.07) }
+#redi-camera .effect-list.strip svg { width:28px; height:28px; color:#fff }
+#redi-camera #hat-list i[style] {
+  background:url(santa/lenses.webp?v=36) calc(var(--cell)*100%/11) 0/1200% 100%,radial-gradient(circle at 50% 32%,#6a5570,#25202f);
+}
+#redi-camera #hat-list i.smile { background:#8a1437 }
+#redi-camera #looks-list i.soft { background:linear-gradient(135deg,#ffe3d3,#e59a86) }
+#redi-camera #looks-list i.soft svg { color:#5b2620 }
+#redi-camera #frames-list button { width:66px; min-height:118px }
+#redi-camera #frames-list i { width:50px; height:88px; border-radius:9px; background:var(--base) }
+#redi-camera #frames-list canvas { position:static; width:50px; height:88px; pointer-events:none }
+#redi-camera.strip-open .tricks, #redi-camera.strip-open .tools { visibility:hidden }
+#redi-camera.strip-open .notice, #redi-camera.strip-open.has-tricks .notice { bottom:auto; top:calc(110px + env(safe-area-inset-top)); max-width:62% }
+
+/* Looks and light sit under the zoom control. */
+#redi-camera .extras {
+  position:absolute; left:max(12px,env(safe-area-inset-left)); display:grid; gap:6px; direction:ltr;
+  top:calc(224px + env(safe-area-inset-top));
+}
+#redi-camera .camera-zoom:has([data-cam=lens]:not([hidden])) ~ .extras { top:calc(273px + env(safe-area-inset-top)) }
+#redi-camera .extras button {
+  flex-direction:column; gap:1px; width:48px; min-height:48px; padding:0; border-radius:16px; font-size:11px; line-height:1.1;
+  box-shadow:inset 0 0 0 1px #ffffff35;
+}
+#redi-camera .extras svg { width:21px; height:21px }
+@media (orientation:landscape) {
+  #redi-camera .extras { left:auto; right:122px; top:50%; transform:translateY(-50%) }
+  #redi-camera .camera-zoom:has([data-cam=lens]:not([hidden])) ~ .extras { top:50% }
+  #redi-camera .effect-list.strip { left:78px; top:auto; bottom:calc(50% + 8px - 50dvh); transform:none; width:min(54vw,430px); border-radius:20px; background:#0b0b14c9; padding:10px 12px 4px }
+}
+@media (max-height:600px) and (orientation:portrait) {
+  #redi-camera .extras { top:calc(218px + env(safe-area-inset-top)); gap:4px }
+  #redi-camera .extras button { min-height:46px }
+}
+
+/* Selfie light: a bright warm border, and a bright control bar, light the face. */
+#redi-camera .ring {
+  position:absolute; inset:0; pointer-events:none;
+  box-shadow:inset 0 0 0 16px #fff7ea,inset 0 0 26px 22px #fff1dc99;
+}
+#redi-camera.lit, #redi-camera.lit footer { background:#fff7ea }
+#redi-camera.lit [data-cam=shutter] { border-color:#2a2433 }
+#redi-camera.lit [data-cam=shutter]::before { box-shadow:0 0 0 1px #0002 }
+@media (prefers-reduced-motion:reduce) { #redi-camera .effect-list.strip i { transition:none } }

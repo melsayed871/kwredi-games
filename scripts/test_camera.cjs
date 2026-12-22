@@ -80,7 +80,7 @@ async function run(browser, name, width, height, lang, full) {
     const [r,,b] = g.getImageData(87,18,1,1).data;
     return b > r + 30;
   });
-  const view = '#redi-camera canvas';
+  const view = '.scene > canvas';
   const wait = s => page.waitForSelector('#redi-camera[data-state="' + s + '"]');
   const released = async () => assert.ok(await page.evaluate(() => streams.every(s => !s.active)));
   const layout = async () => {
@@ -106,12 +106,17 @@ async function run(browser, name, width, height, lang, full) {
         const violations = await page.evaluate(async () => (await axe.run('#redi-camera')).violations.map(v => v.id));
         assert.deepEqual(violations, []);
       }
-      const redCenter = () => page.locator('#redi-camera canvas').evaluate(c => {
+      const redCenter = () => page.locator('.scene > canvas').evaluate(c => {
         const d = c.getContext('2d').getImageData(0, Math.floor(c.height * 0.58), c.width, 1).data;
         let x = 0, n = 0;
         for (let i = Math.floor(c.width * 0.29) * 4; i < d.length * 0.72; i += 4) if (d[i] > 150 && d[i+1] < 90 && d[i+2] < 90) { x += i / 4; n++; }
         return x / n / c.width;
       });
+      // KWREDi waits at the side in a selfie. Track him with the back camera.
+      assert.ok(await btn('light').isVisible());
+      await tap('light'); assert.equal(await btn('light').getAttribute('aria-pressed'), 'true'); await tap('light');
+      await tap('flip'); await wait('live'); await page.waitForTimeout(300);
+      assert.ok(await btn('light').isHidden());
       assert.ok(await btn('lens').isHidden());
       const startX = await redCenter();
       await tap('pin'); await page.waitForTimeout(240);
@@ -122,7 +127,17 @@ async function run(browser, name, width, height, lang, full) {
         await page.waitForTimeout(100); endX = await redCenter();
       }
       assert.ok(endX > startX + 0.01, 'character follows the scene ' + [startX, endX]);
-      await tap('pin'); await tap('flip'); await wait('live'); await page.waitForTimeout(300);
+      await tap('pin');
+      // Every picker opens, applies at once and stays open until dismissed.
+      for (const [open, list, pick] of [['party','frames-list','border-6'],['looks','looks-list','look-7'],['looks','looks-list','look-0'],['party','frames-list','border-0']]) {
+        if (!await page.locator('#' + list).isVisible()) await tap(open);
+        await btn(pick).evaluate(b => b.click());
+        assert.equal(await btn(pick).getAttribute('aria-pressed'), 'true');
+        assert.ok(await page.locator('#' + list).isVisible());
+      }
+      await page.locator('.scene > canvas').tap({position:{x:200,y:300}});
+      assert.ok(await page.locator('#frames-list').isHidden());
+      await tap('flip'); await wait('live'); await page.waitForTimeout(300);
       await tap('plus'); await tap('minus'); await tap('turn'); await tap('pose');
       assert.equal(await sky(view), false);
       await page.locator(view).evaluate(c => {
@@ -205,6 +220,7 @@ async function run(browser, name, width, height, lang, full) {
       for (const type of ['native','separate','both','ignored']) {
         await page.evaluate(t => window.lenses = t, type);
         await page.keyboard.press('c'); await wait('live');
+        await tap('flip'); await wait('live');
         await btn('lens').waitFor(); await layout();
         await tap(type === 'native' ? 'zoom-out' : 'lens'); await wait('live');
         if (type === 'ignored') {

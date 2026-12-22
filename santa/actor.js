@@ -1,6 +1,6 @@
 // Papa Noël. Centimetres, Y up, +Z facing camera, rigid joints. Cross sections
 // specify the scanline, left/right UV boundaries, depth radius and Z offset.
-import * as T from './engine.js';
+import * as T from './engine.js?v=36';
 const pi=Math.PI, sin=Math.sin, cos=Math.cos;
 const clamp=n=>Math.max(0,Math.min(1,n));
 export async function createNoel(resolution=640) {
@@ -19,7 +19,7 @@ export async function createNoel(resolution=640) {
     const l=new T.DirectionalLight(color,power); l.position.set(x,y,z); scene.add(l);
   }
   light(0xffecd8,1.27,-4,6,5);light(0xe1efff,.66,5,2,2);light(0xffedd6,2.6,1,3,-4);
-  const cloth=new T.MeshStandardMaterial({map:atlas,roughness:.93,alphaTest:.38,side:T.DoubleSide,vertexColors:true});
+  const cloth=new T.MeshPhysicalMaterial({specularIntensity:0.3,map:atlas,roughness:.93,alphaTest:.38,side:T.DoubleSide,vertexColors:true});
   const boot=cloth.clone();boot.roughness=.48;
   const velvetCoat=cloth.clone();
   velvetCoat.bumpMap=atlas;velvetCoat.bumpScale=.22;velvetCoat.roughness=.84;
@@ -117,7 +117,7 @@ export async function createNoel(resolution=640) {
     loft(hand,[[1051,290,327,2,0],[1069,266,355,4,0],[1111,253,364,4.4,0],[1163,242,376,4,0],[1181,244,375,3,0],[1206,267,348,2.6,1],[1225,270,344,1.8,2],[1238,302,313,.5,2]],309,.109,116);
   }
   const present=joint(root,'Surprise');
-  const wrapPaper=new T.MeshStandardMaterial({color:0x007a64,roughness:.36});
+  const wrapPaper=new T.MeshPhysicalMaterial({specularIntensity:0.3,color:0x007a64,roughness:.36});
   const foil=new T.MeshStandardMaterial({color:0xffc338,metalness:.25,roughness:.23});
   function parcelPart(geo,mat,x,y,z,tilt=0){
     const item=new T.Mesh(geo,mat);

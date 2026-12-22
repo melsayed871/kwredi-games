@@ -138,17 +138,17 @@ function makeNoelEffect(art) {
     chooseLayout(now,w,h);respond(now);
     seen=now;
   }
-  let revision=0,inferenceRevision=0,faceRevision=0;
+  let revision=0,inferenceRevision=0;
   function reframe(){
     revision++;
-    placement=person=manual=glove=null;guests=[];tracks=[];seen=undefined;
+    placement=person=manual=glove=null;guests=[];faces.reframe();seen=undefined;
     switchAt=sideSince=0;previousPose=null;stillDone=false;
     checked=false;jobStart=performance.now();
   }
   function reset() {
     reframe();
-    hats3D?.dispose();hats3D=null;requested=false;
-    stopFaces();
+    lenses?.dispose();lenses=null;requested=false;clean=null;
+    faces.stop();
     placement=null; lastHands=missing=0; raised=0; reacted=false; guests=[]; sideSince=0; seen=undefined; pending=''; hats=false; automatic='wave';
     epoch++; serial++; thrown=-Infinity; trick=''; sheets.clear(); slow=previous=0; sheet=null; mode='off'; person=manual=image=null;
     worker?.terminate(); worker=null; checked=prepared=false; ready=loading=stillDone=failed=false;
@@ -164,7 +164,7 @@ function makeNoelEffect(art) {
       postMessage(data){frame.contentWindow.tracker.onmessage({data});},
       terminate(){frame.remove();}
     };
-    frame.src='santa/tracker.html?v=35';
+    frame.src='santa/tracker.html?v=36';
     frame.onload=()=>{
       const target=frame.contentWindow;
       if(!target?.tracker){job.onerror();return;}
@@ -179,7 +179,7 @@ function makeNoelEffect(art) {
   function track(local=false) {
     const token=epoch; jobStart=performance.now();
     try {
-      const job=worker=local?localTracker():new Worker('santa/pose.js?v=35');
+      const job=worker=local?localTracker():new Worker('santa/pose.js?v=36');
       function fail() {
         if(token!==epoch || worker!==job)return;
         job.terminate(); worker=null; ready=false; stillDone=false;
@@ -222,7 +222,7 @@ function makeNoelEffect(art) {
     loading=true;
     const token=epoch;
     try {
-      const {createNoel}=await import('./actor.js?v=35');
+      const {createNoel}=await import('./actor.js?v=36');
       if(token!==epoch) return;
       const model=await createNoel(768);
       if(token!==epoch){model.dispose();return;}
@@ -232,9 +232,14 @@ function makeNoelEffect(art) {
       baked=true;
     } finally { if(token===epoch) loading=false; }
   }
-  function capture(canvas,now,still,trees) {
-    prepared=false;glove=null;
-    if(hats)scanFaces(canvas,now);
+  // `solo` means nothing has to pass behind the people, so skip the cut-out.
+  function capture(canvas,now,still,trees,solo) {
+    prepared=false;glove=null;shape=canvas.height/canvas.width;
+    if((hats||soft)&&!requested)loadLenses();
+    if(hats||soft){
+      faces.scan(canvas,now,guests,mode!=='off');
+      if(soft)clean=copyOf(canvas);
+    }
     if(mode==='off' && !trees && !hats) return;
     if(!worker && !failed) track();
     if(manual && !still && manual.pin && manual.pin(canvas,manual)==='weak') manual.pin=null;
@@ -245,11 +250,11 @@ function makeNoelEffect(art) {
       sample.width=8*Math.round(canvas.width*k/8); sample.height=8*Math.round(canvas.height*k/8);
       read.drawImage(canvas,0,0,sample.width,sample.height);
       const frame=read.getImageData(0,0,sample.width,sample.height);
-      ready=false; next=now+(worker.local?150:guests.length>2?125:94); stillDone=still;
+      ready=false; next=now+(worker.local?150:mode==='off'&&!trees?210:guests.length>2?125:94); stillDone=still;
       inferenceRevision=revision;
       worker.postMessage(frame,[frame.data.buffer]);
     }
-    if(person || manual) {
+    if((person || manual) && !solo) {
       prepared=true;
       // Keep the unmodified subject, including their face, ahead of the tree
       // decorations and Santa's back arm. The guest is always the top layer.
@@ -405,66 +410,40 @@ function makeNoelEffect(art) {
     }
     return c;
   }
-  let hats3D,requested=false;
-  function loadHats(){
-    if(requested)return;
+  // The 3D lens engine loads once and shares one WebGL context with every guest.
+  const faces=makeFaceTracker();
+  let lenses,requested=false,lensFailed=false,style='classic',soft=0,clean,still=false,shape=16/9;
+  const copy=document.createElement('canvas'),copier=copy.getContext('2d',{alpha:false});
+  // Skin smoothing reads the frame before any effect is painted over it.
+  function copyOf(canvas){
+    const k=Math.min(1,960/canvas.height),w=Math.round(canvas.width*k),h=Math.round(canvas.height*k);
+    if(copy.width!==w||copy.height!==h){copy.width=w;copy.height=h;}
+    copier.drawImage(canvas,0,0,w,h);return copy;
+  }
+  function loadLenses(){
+    if(requested||lensFailed)return;
     requested=true;
     const token=epoch;
-    import('./millinery.js?v=34').then(({createHats})=>{
-      if(token===epoch && hats)hats3D=createHats(art);
-      else if(token===epoch)requested=false;
-    }).catch(()=>{ /* Keep the canvas designs on WebGL-limited devices. */ });
+    import('./lenses.js?v=36').then(({createLenses})=>{
+      if(token!==epoch)return;
+      lenses=createLenses();
+      const small=navigator.hardwareConcurrency<=4||navigator.deviceMemory<=3;
+      best=small?.68:.86;lenses.tune(best);
+      if(style!=='mix')lenses.warm(style);
+    }).catch(()=>{lensFailed=true; /* The canvas designs still work without WebGL. */});
   }
-  let faceJob,available=false,nextFace=0,tracks=[],style='classic',sequence=0,faceFailed=false;
-  function stopFaces(){
-    faceJob?.terminate();faceJob=null;available=false;tracks=[];nextFace=sequence=0;faceFailed=false;
-  }
-  function follow(faces,now,aspect){
-    const old=tracks.filter(q=>now-q.time<400);
-    tracks=faces.sort((a,b)=>a.x-b.x).map(p=>{
-      const distance=q=>Math.hypot(p.eyeX-q.eyeX,(p.eyeY-q.eyeY)*aspect);
-      old.sort((a,b)=>distance(a)-distance(b));
-      const q=old.length && distance(old[0])<p.width*.6?old.shift():null;
-      if(q){
-        const rate=distance(q)>.07*p.width?.84:.48;
-        for(const key of ['x','y','width','roll','yaw','pitch'])p[key]=q[key]+(p[key]-q[key])*rate;
-      }
-      p.time=now;p.slot=q?.slot??sequence++;
-      p.flip=q?.flip??p.x>.67;
-      p.burst=q?.burst;p.when=q?.when??-Infinity;
-      const active=p.reaction && (p.reaction==='wink'||q?.reaction===p.reaction);
-      if(!p.reaction)p.armed=true;
-      else if(active && q?.armed!==false && now-p.when>1100){
-        p.burst=p.reaction;p.when=now;p.armed=false;
-      }else p.armed=q?.armed;
-      return p;
-    });
-  }
-  function scanFaces(canvas,now){
-    if(faceFailed)return;
-    if(!faceJob){
-      try{
-        const job=faceJob=new Worker('santa/faces.js?v=34');
-        const fail=()=>{if(job===faceJob){stopFaces();faceFailed=true;}};
-        job.onerror=fail;
-        job.onmessage=({data})=>{
-          if(job!==faceJob)return;
-          if(data.failed){fail();return;}
-          available=true;
-          if(data.faces && faceRevision===revision)follow(data.faces,performance.now(),canvas.height/canvas.width);
-        };
-      }catch{faceFailed=true;}
-    }
-    if(!available||now<nextFace)return;
-    available=false;nextFace=now+(tracks.length>2?115:74);
-    const k=576/Math.max(canvas.width,canvas.height);
-    sample.width=8*Math.round(canvas.width*k/8);sample.height=8*Math.round(canvas.height*k/8);
-    read.drawImage(canvas,0,0,sample.width,sample.height);
-    const frame=read.getImageData(0,0,sample.width,sample.height);
-    faceRevision=revision;
-    faceJob.postMessage(frame,[frame.data.buffer]);
+  // Keep the feed smooth on slower phones by lowering the lens resolution
+  // before anything else. It recovers when the phone has time to spare.
+  let paced=0,late=0,calm=0,best=.86;
+  function pace(now){
+    const gap=now-paced;paced=now;
+    if(!lenses||gap>1500||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    if(gap>58){calm=0;late+=gap>120?4:1;if(late>14&&lenses.quality>.46){lenses.tune(lenses.quality-.17);late=0;}}
+    else {late=Math.max(0,late-.5);if(gap<40&&++calm>240&&lenses.quality<best){lenses.tune(lenses.quality+.1);calm=0;}}
   }
   const styles=['classic','berry','elf','deer','gold','ice'];
+  // Closest canvas design for browsers without WebGL.
+  const flat={nick:'classic',snowman:'classic',tree:'elf',y27:'gold',beanie:'classic'};
   const designs=new Map();
   function design(name){
     if(designs.has(name))return designs.get(name);
@@ -515,44 +494,72 @@ function makeNoelEffect(art) {
     designs.set(name,c);return c;
   }
   function hatsOnGuests(g) {
-    if(!hats)return;
-    const {width:w,height:h}=g.canvas,now=performance.now();
-    const heads=tracks.filter(p=>now-p.time<420);
-    // Keep an eye-based fallback for small faces missed by the dense model.
-    guests.forEach((p,i)=>{
+    if(!hats&&!soft)return;
+    const {width:w,height:h}=g.canvas,now=performance.now(),aspect=h/w;
+    const heads=faces.heads(now,aspect,still,sharp);
+    // Faces too small for the dense model still get a 3D hat. A close face
+    // waits for the real pose instead of wearing a rough guess.
+    if(hats)guests.forEach((p,i)=>{
       const e=p.eyes;
-      if(!e || e.span<.006 || p.time<seen-150 || heads.some(q=>Math.hypot(q.eyeX-e.x,(q.eyeY-e.y)*h/w)<Math.max(q.width*.65,e.span*1.6)))return;
-      heads.push({eyeX:e.x,eyeY:e.y,x:e.x+Math.sin(e.roll)*e.span*.86,y:e.y-Math.cos(e.roll)*e.span*.86*w/h,
-        width:clamp(e.span*2.47,p.width*.34,p.width*.66),roll:e.roll,flip:e.x>.67,slot:i});
+      if(!e || e.span<.006 || (e.span>.075 && !faces.failed) || now-p.time>620 || heads.some(q=>Math.hypot(q.eyeX-e.x,(q.eyeY-e.y)*aspect)<Math.max(q.width*.65,e.span*1.6)))return;
+      heads.push(faces.fromEyes(e,i,aspect));
     });
+    if(!heads.length)return;
+    pace(now);
+    const calmer=matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let drawn=false;
+    try{drawn=lenses?.draw(g,heads,{now,style:hats?style:null,soft,source:clean,still:calmer,scale:sharp?1:0});}
+    catch{lenses?.dispose();lenses=null;lensFailed=true;}
     for(const p of heads){
-      const size=p.width*w, k=size*1.17/380;
-      const vertical=clamp((p.y*h-3)/300,k*.68,k);
-      const name=style==='mix'?styles[p.slot%styles.length]:style;
-      g.save();g.translate(p.x*w,p.y*h);g.rotate(p.roll);g.scale(p.flip?-1:1,1);
-      let rendered=false;
-      try{rendered=hats3D?.draw(g,p,name,now,size,size*vertical/k);}
-      catch{hats3D?.dispose();hats3D=null;}
-      if(!rendered){g.scale(k,vertical);g.drawImage(design(name),-230,-315);}
-      g.restore();
-      const t=(now-p.when)/1050;
-      if(!p.burst || t>=1 || matchMedia('(prefers-reduced-motion: reduce)').matches)continue;
-      g.save();g.globalAlpha=Math.min(1,(1-t)*3);g.textAlign='center';
-      g.font='bold '+Math.max(12,size*.18)+'px system-ui';
-      g.fillStyle=p.burst==='hearts'?'#ff3970':p.burst==='wink'?'#ffe368':'#e3f9ff';
-      g.shadowColor='#54153b';g.shadowBlur=3;
-      for(let i=0;i<8;i++){
-        const x=p.eyeX*w+(i%2?1:-1)*size*(.55+.38*t+.08*Math.sin(i+t*7));
-        const y=p.eyeY*h+size*((i>>1)*.24+(p.burst==='snow'?t-.9:-t));
-        g.fillText(p.burst==='hearts'?'♥':p.burst==='wink'?'✦':'❄',x,y);
+      const size=p.width*w;
+      if(hats&&!drawn&&lensFailed){
+        const k=size*1.17/380,top=p.eyeY*h-size*.36*Math.cos(p.roll),left=p.eyeX*w+size*.36*Math.sin(p.roll);
+        const vertical=clamp((top-3)/300,k*.68,k),name=style==='mix'?styles[p.slot%styles.length]:flat[style]||style;
+        g.save();g.translate(left,top);g.rotate(p.roll);g.scale(p.flip?-k:k,vertical);g.drawImage(design(name),-230,-315);g.restore();
+      }
+      const t=(now-p.when)/1250;
+      if(hats&&p.burst&&t<1&&!calmer)react(g,p,t,size);
+    }
+  }
+  // Expression effects: hearts float up from a smile, a wink throws stars from
+  // that eye and an open mouth blows snow in the direction of the face.
+  const heart=new Path2D('M0 1C-2 -.5 -.8 -1.6 0 -.66C.8 -1.6 2 -.5 0 1Z');
+  function react(g,p,t,size) {
+    const {width:w,height:h}=g.canvas,n=p.burst==='snow'?30:p.burst==='hearts'?16:14;
+    const cx=p.eyeX*w,cy=p.eyeY*h,down=[-Math.sin(p.roll),Math.cos(p.roll)];
+    g.save();
+    for(let i=0;i<n;i++){
+      const seed=i*2.39996,spread=Math.sin(seed*3.1),delay=i/n*.38,life=clamp((t-delay)/(1-delay),0,1);
+      if(life<=0||life>=1)continue;
+      const fade=Math.min(1,life*7,(1-life)*3);
+      g.save();g.globalAlpha=fade;
+      if(p.burst==='hearts'){
+        const side=i%2?1:-1,r=size*(.045+.035*((i*7)%5)/4)*(.5+life*.7);
+        g.translate(cx+side*size*(.42+.34*Math.abs(spread)+.07*Math.sin(life*7+i)),cy+size*(.36-life*1.25+.16*spread));
+        g.rotate(.35*Math.sin(life*5+i));g.scale(r,r);
+        g.fillStyle=['#ff2f62','#ff6f9f','#ffcf5a'][i%3];g.shadowColor='#7a0b2f88';g.shadowBlur=r*.4;g.fill(heart);
+        g.shadowBlur=0;g.fillStyle='#ffffffd0';g.beginPath();g.ellipse(-.5,-.52,.2,.13,-.6,0,7);g.fill();
+      }else if(p.burst==='wink'){
+        const r=size*(.03+.05*((i*3)%4)/3)*(1-life*.4),far=size*(.12+.62*(1-Math.pow(1-life,3))*(.55+.45*Math.abs(spread)));
+        g.translate(cx+Math.cos(seed)*far,cy+Math.sin(seed)*far*.85);g.rotate(life*2+i);
+        g.fillStyle=i%3?'#ffe27a':'#fff8dc';g.shadowColor='#ff9c1a';g.shadowBlur=r*.9;
+        g.beginPath();for(let k=0;k<8;k++){const a=k*Math.PI/4,q=k%2?r*.3:r;g.lineTo(q*Math.cos(a),q*Math.sin(a));}g.closePath();g.fill();
+      }else{
+        const out=1-Math.pow(1-life,2),r=size*(.016+.03*((i*5)%7)/6);
+        const mx=cx+down[0]*size*.48,my=cy+down[1]*size*.48;
+        g.translate(mx+size*(spread*.72*out+.06*Math.sin(life*8+i)),my+size*(.22*Math.cos(seed)*out+life*life*.75));
+        g.rotate(life*2.5+i);g.lineCap='round';g.strokeStyle=i%3?'#fff':'#bfeaff';g.lineWidth=Math.max(1.2,r*.2);g.shadowColor='#5cc4ff';g.shadowBlur=r*.5;
+        g.beginPath();for(let k=0;k<6;k++){g.moveTo(0,0);g.lineTo(0,r);g.moveTo(-r*.27,r*.8);g.lineTo(0,r*.5);g.lineTo(r*.27,r*.8);g.rotate(Math.PI/3);}g.stroke();
       }
       g.restore();
     }
+    g.restore();
   }
+  let sharp=false;
   function toggleHats(value) {
     hats=value;
-    if(value)loadHats();
-    if(!value)stopFaces();
+    if(value)loadLenses();
+    if(!value&&!soft)faces.stop();
     if(hats && !worker && !failed)track();
     if(!hats && mode==='off')reset();
   }
@@ -746,12 +753,19 @@ function makeNoelEffect(art) {
     reframe,perform,foreground,toggleHats,
     get hats(){return hats;},
     get layout(){return layout();},
-    setStyle(name){style=name;toggleHats(true);},
-    get smiling(){return tracks.some(p=>performance.now()-p.time<230 && p.reaction==='hearts' && p.burst==='hearts');},
-    get needsSpace(){return tracks.some(p=>performance.now()-p.time<420 && p.y*sample.height<p.width*sample.width*.65);},
-    get basicHats(){return faceFailed;},
+    setStyle(name){style=name;lenses?.warm(name);toggleHats(true);},
+    // 0 is off. Smoothing works with or without a hat.
+    setSoft(value){soft=value;if(soft)loadLenses();else {clean=null;if(!hats)faces.stop();}},
+    get soft(){return soft;},
+    set sharp(value){sharp=value;},set still(value){still=value;},
+    get smiling(){const now=performance.now();return faces.tracks.some(p=>now-p.time<230 && p.reaction==='hearts' && p.burst==='hearts');},
+    // The top of a hat sits about one face width above the eyes.
+    get needsSpace(){return faces.tracks.some(p=>p.eyeY*shape<p.width*.98);},
+    get basicHats(){return faces.failed;},
+    get tracking(){return {...faces.stats,faces:faces.tracks.length,quality:lenses?.quality,lens:!!lenses};},
+    get preparing(){return (hats||soft)&&!faces.failed&&(!faces.seen||(!lenses&&!lensFailed));},
     get hatStyle(){return style;},
-    get hasEyes(){return tracks.some(p=>performance.now()-p.time<420)||guests.some(p=>p.eyes);},
+    get hasEyes(){return faces.tracks.length>0||guests.some(p=>p.eyes);},
     get guest(){return person;},
     get detecting(){return !!worker && !checked && performance.now()-jobStart<4000;},
     get protected(){return !!(person || manual);},
