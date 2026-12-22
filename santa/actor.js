@@ -8,6 +8,7 @@ export async function createNoel(resolution=640) {
   art.src=new URL('noel.png',import.meta.url);
   await art.decode();
   const atlas=new T.CanvasTexture(art);
+  atlas.anisotropy=4;
   atlas.colorSpace=T.SRGBColorSpace;
   const scene=new T.Scene(), camera=new T.OrthographicCamera(-110,110,210,-10,1,800);
   camera.position.z=400;
@@ -19,7 +20,9 @@ export async function createNoel(resolution=640) {
   }
   light(0xffecd8,1.27,-4,6,5);light(0xe1efff,.66,5,2,2);light(0xffedd6,2.6,1,3,-4);
   const cloth=new T.MeshStandardMaterial({map:atlas,roughness:.93,alphaTest:.38,side:T.DoubleSide,vertexColors:true});
-  const boot=cloth.clone();boot.roughness=.52;
+  const boot=cloth.clone();boot.roughness=.48;
+  const velvetCoat=cloth.clone();
+  velvetCoat.bumpMap=atlas;velvetCoat.bumpScale=.22;velvetCoat.roughness=.84;
   function joint(parent,name,x=0,y=0,z=0){
     const n=new T.Group(); n.name=name;n.position.set(x,y,z);parent.add(n);return n;
   }
@@ -89,7 +92,7 @@ export async function createNoel(resolution=640) {
     [475,732,1124,28,0],[493,712,1145,29,0],[530,701,1154,30,0],[550,711,1145,27,0],
     [566,739,1119,22,0],[580,776,1082,14,0],[587,910,942,1,0]
   ];
-  loft(body,coat,928,.172,26,cloth,(u,v)=>1.4*Math.exp(-(((u-928)/52)**6+((v-288)/47)**6)));
+  loft(body,coat,928,.172,26,velvetCoat,(u,v)=>1.4*Math.exp(-(((u-928)/52)**6+((v-288)/47)**6)));
   const legs=[],arms=[];
   for(const s of [-1,1]) {
     const key=s>0?'Left':'Right';
@@ -140,7 +143,22 @@ export async function createNoel(resolution=640) {
   seat.scale.set(3.4,2.32,2.56);
   seat.rotation.y=-.17;
   calls+=5; triangles+=60;
-  function render(mode,t,yaw=0) {
+  // Raised hardware, catchlights and a separate gold frame over the face atlas.
+  const brass=new T.MeshStandardMaterial({color:0xf4bf68,metalness:.55,roughness:.24});
+  function detail(parent,geo,x,y,z,angle=0) {
+    const mesh=new T.Mesh(geo,brass);mesh.position.set(x,y,z);mesh.rotation.y=angle;
+    parent.add(mesh);calls++;triangles+=geo.index.count/3;return mesh;
+  }
+  for(const s of [-1,1]){
+    detail(head,new T.TorusGeometry(4.05,.145,7,38),s*4.83,4.35,16.7,s*.22);
+    detail(body,new T.BoxGeometry(.63,11,.73),s*6.36,-23.4,30);
+    detail(body,new T.BoxGeometry(13.2,.64,.73),0,-23.4+s*5.5,30);
+  }
+  detail(head,new T.BoxGeometry(2.1,.26,.24),0,4.77,17.86);
+  for(const [y,z] of [[6.8,22.7],[-4.45,26.6],[-15.5,29.3]])
+    detail(body,new T.SphereGeometry(1.46,16,12),0,y,z);
+  const tassel=hat.children[1];
+  function render(mode,t,yaw=0,contact=1) {
     const sit=mode==='sit', peek=mode==='behind';
     seat.visible=sit;
     for(const knee of knees)knee.visible=sit;
@@ -158,7 +176,8 @@ export async function createNoel(resolution=640) {
     const kiss=love?clamp(phase*5)*clamp((.53-phase)*6):0;
     const greeting=mode==='wave', hug=mode==='hug';
     const wave=greeting ? clamp(2.3-Math.abs((t%5)-1.45)*1.5) : mode==='giant'?.85:0;
-    const reach=hug?1:greeting?1-wave:0;
+    const squeeze=hug?contact*(.94+.06*cos(t*2.6)):0;
+    const reach=hug?squeeze:greeting?1-wave:0;
     const running=mode==='run', walking=mode==='walk'||running;
     const stride=walking?sin(t*pi*(running?2:1)):0;
     const fall=mode==='death'?clamp(t/1.6):0;
@@ -166,9 +185,12 @@ export async function createNoel(resolution=640) {
     root.rotation.set(-fall*1.42,yaw,mode==='dodge'?recoil*.24:0);
     hips.position.y=94+Math.abs(stride)*3;
     body.rotation.x=mode==='hit'?-recoil*.34:sin(t*2)*.012;
-    body.rotation.y=sit ? .12 : 0;
-    body.rotation.z=hug?-.046:sin(t*1.5)*.014;
-    head.rotation.set(.02*sin(t*2.5),-.08*reach+.055*sin(t*1.6),-.09*reach+.03*cos(t*2));
+    body.rotation.y=sit?.12:hug?.10*squeeze:stride*.065;
+    body.scale.set(1+.005*sin(t*2),1+.006*sin(t*2),1+.014*sin(t*2));
+    tassel.position.x=.6*sin(t*2.1)+stride*1.2;
+    tassel.position.y=.35*cos(t*2.1)+Math.abs(stride)*.75;
+    body.rotation.z=hug?-.078*squeeze:sin(t*1.5)*.014;
+    head.rotation.set(.02*sin(t*2.5),(hug?.19:-.08)*reach+.055*sin(t*1.6),-.14*reach+.03*cos(t*2));
     // A planted step and alternating arms, a two-handed snow spell,
     // and a kiss blown from the glove to the camera.
     hips.position.x=groove*4;
@@ -207,9 +229,9 @@ export async function createNoel(resolution=640) {
       // Bend the forearm away from the lens and rest the wrist behind the
       // guest's back. The hand stays attached to the elbow at its bind length.
       if(wrap) {
-        upper.rotation.set(.12,.21,1.46);
-        fore.rotation.set(1.38,0,.06);
-        hand.rotation.set(.23,-.25,-.08);
+        upper.rotation.set(.08,.14,.34+1.42*squeeze);
+        fore.rotation.set(-.28-.49*squeeze,0,-.54*squeeze);
+        hand.rotation.set(.22,-.14,-1.05*squeeze);
       }
       if(gift && s>0) {
         upper.rotation.set(-.34,0,.73+.46*throwUp-.15*windup);
@@ -267,7 +289,7 @@ export async function createNoel(resolution=640) {
   }
   function dispose() {
     scene.traverse(n=>n.geometry?.dispose());
-    velvet.dispose();cloth.dispose();boot.dispose();wrapPaper.dispose();foil.dispose();
+    brass.dispose();velvetCoat.dispose();velvet.dispose();cloth.dispose();boot.dispose();wrapPaper.dispose();foil.dispose();
     atlas.dispose(); renderer.dispose(); renderer.forceContextLoss();
   }
   return {render,dispose,triangles,calls,canvas:renderer.domElement};

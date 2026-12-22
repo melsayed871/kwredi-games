@@ -138,6 +138,8 @@ const RediCamera = (() => {
           </div>
           <div class="effect-list" id="santa-list" hidden>
             <button data-cam="smart">${L('Auto','تلقائي')}</button>
+            <button data-cam="walk">${L('Walk behind','امشي ورانا')}</button>
+            <button data-cam="fit">${L('Group fit','كلنا في الكادر')}</button>
             <button data-cam="behind">${L('Behind','وراكم')}</button>
             <button data-cam="beside">${L('Beside','جنبكم')}</button>
             <button data-cam="sit">${L('Sit & wave','اقعد وسلّم')}</button>
@@ -223,7 +225,7 @@ const RediCamera = (() => {
       control('santa').setAttribute('aria-expanded', String(show));
       for(const b of santaList.children) {
         const name=b.dataset.cam;
-        const on=name==='hats'?santa.hats:name==='redi'?showRedi:name==='santa-'+santa.mode || name===santa.mode;
+        const on=name==='fit'?fitGroup:name==='hats'?santa.hats:name==='redi'?showRedi:name==='santa-'+santa.mode || name===santa.mode;
         b.setAttribute('aria-pressed',String(on));
       }
     }
@@ -383,6 +385,7 @@ const RediCamera = (() => {
       if (navigator.audioSession) try { navigator.audioSession.type = actx ? 'playback' : 'auto'; } catch {}
     }
     const shutter = control('shutter'), count = find('.count');
+    let fitGroup=false;
     let smileUntil=0, frameId=test||treeLink?frames.length-1:new URLSearchParams(location.search).get('frame')==='2027'?1:0;
     let holiday = !test && !treeLink, delay = 0, tick, held, press, quick;
     root.classList.toggle('event', holiday);
@@ -625,23 +628,29 @@ const RediCamera = (() => {
       } finally { URL.revokeObjectURL(url); }
     };
 
+    let inputAspect=0;
     function frame(now) {
       if (!source || (state !== 'live' && state !== 'recording') || now - lastDraw < 31) return;
       const elapsed = now - lastDraw;
       lastDraw = now;
       const sw = source.videoWidth || source.naturalWidth, sh = source.videoHeight || source.naturalHeight;
       if (!sw || !sh || (source === feed && feed.readyState < 2)) return false;
+      if(inputAspect && Math.abs(inputAspect-sw/sh)>.1){santa.reframe();unpin();}
+      inputAspect=sw/sh;
       if (!recording) {
-        const box = find('.scene').getBoundingClientRect();
-        const k = (video ? 1280 : 1920) / Math.max(box.width, box.height);
-        const width = Math.max(2, Math.round(box.width * k / 2) * 2);
-        const height = Math.max(2, Math.round(box.height * k / 2) * 2);
+        // Use exact vertical pixel grids independent of browser toolbars and rotation.
+        const width=video?720:1080, height=video?1280:1920;
         if (canvas.width !== width || canvas.height !== height) {
           canvas.width = width; canvas.height = height;
           // The reference grid is independent of photo/video export resolution.
         }
       }
-      const { width: w, height: h } = canvas, scale = Math.max(w / sw, h / sh);
+      const { width: w, height: h } = canvas, scale = fitGroup?Math.min(w/sw,h/sh):Math.max(w/sw,h/sh);
+      if(fitGroup){
+        const bg=g.createLinearGradient(0,0,w,h);
+        bg.addColorStop(0,'#320b25');bg.addColorStop(.5,'#150f20');bg.addColorStop(1,'#092d2a');
+        g.fillStyle=bg;g.fillRect(0,0,w,h);
+      }
       g.save();
       if (mirrored) { g.translate(w, 0); g.scale(-1, 1); }
       g.drawImage(source, (w - sw * scale) / 2, (h - sh * scale) / 2, sw * scale, sh * scale);
@@ -822,7 +831,7 @@ const RediCamera = (() => {
       for (const mimeType of types) {
         if (mimeType && !MediaRecorder.isTypeSupported?.(mimeType)) continue;
         try {
-          const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : {});
+          const recorder = new MediaRecorder(stream, mimeType ? { mimeType, videoBitsPerSecond:5000000 } : {});
           const take = { recorder, trees: !!trees.id, autoScan: trees.mode==='auto', start: performance.now(), frames: 0, matched: 0 };
           recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
           recorder.onerror = () => { take.failed = true; if (recording === take) finish(); };
@@ -981,14 +990,19 @@ const RediCamera = (() => {
           showRedi=!showRedi;if(!showRedi)unpin();
           santaMenu(true); treeUI(); message('');
           break;
-        case 'smart': case 'behind': case 'beside': case 'sit':
+        case 'fit':
+          fitGroup=!fitGroup;unpin();targetZoom=1;setView(1,.5,.5);
+          santa.reframe();
+          message(fitGroup?L('Group fit · Full camera view in 9:16','كل الكادر ظاهر في ٩:١٦'):L('9:16 · Fill screen','٩:١٦ · ملء الكادر'));
+          break;
+        case 'walk': case 'smart': case 'behind': case 'beside': case 'sit':
         case 'hug': case 'giant': case 'wave': case 'santa-off':
           unpin();
           if(!mirrored && !treeOff && trees.mode==='off') trees.reset('auto');
           santa.select(name==='santa-off'?'off':name);
           tray.removeAttribute('data-playing');
           control('santa').focus(); treeUI();
-          message(name==='santa-off'?'':name==='behind'||name==='smart'
+          message(name==='walk'?L('Leave room on both sides','سيبوا مساحة على الجانبين'):name==='santa-off'?'':name==='behind'||name==='smart'
             ?L('Face the camera · Leave space above your heads','بصوا للكاميرا · سيبوا مساحة فوق راسكم')
             :L('Face the camera together · Leave room on one side','بصوا للكاميرا مع بعض · سيبوا مساحة على جنب'),3200);
           break;
@@ -1148,7 +1162,7 @@ const RediCamera = (() => {
     if (partyLink) {
       mode('error');
       find('h2').textContent = 'KW RED ✦ 2026 / 2027';
-      find('.problem p').textContent = L('Pick a frame and a 3D hat. Tap for a photo or hold for silent video.', 'اختار إطار وطاقية 3D. دوس للصورة أو دوس مطوّل لفيديو صامت.');
+      find('.problem p').textContent = L('9:16 • Tap for photo, hold for silent video. For wide groups, choose Santa → Group fit.', 'دوس للصورة أو دوس مطوّل لفيديو صامت. للمجموعات اختار بابا نويل ثم كلنا في الكادر.');
       control('retry').textContent = L('Open selfie camera','افتح كاميرا السيلفي');
     } else if (treeLink) {
       mode('error');
